@@ -1,7 +1,7 @@
 // Survivors - client: player, camera, interactions, HUD, menus, main loop.
 'use strict';
 const $ = id => document.getElementById(id);
-const SET = Object.assign({ sens: 50, invY: 0, fov: 70, shadows: 2, bright: 50, quality: 2, dist: 2, vol: 70, fps: 0 }, JSON.parse(localStorage.getItem('survivors-set') || '{}'));
+const SET = Object.assign({ sens: 50, invY: 0, fov: 70, shadows: 2, bright: 50, quality: 2, dist: 2, vol: 70, fps: 0, fx: 1 }, JSON.parse(localStorage.getItem('survivors-set') || '{}'));
 const SAVE = Object.assign({ name: '', ch: 0, lang: '', code: '' }, JSON.parse(localStorage.getItem('survivors') || '{}'));
 const saveAll = () => { try { localStorage.setItem('survivors-set', JSON.stringify(SET)); localStorage.setItem('survivors', JSON.stringify(SAVE)); } catch (e) { } };
 let WS = null, phase = 'load', lobby = { players: [], started: false }, myIdx = 0;
@@ -25,8 +25,10 @@ function audioInit() {
   } catch (e) { AC = null; }
 }
 function tone(f, d, type, v, slide, when) { if (!AC) return; const t = AC.currentTime + (when || 0), o = AC.createOscillator(), g = AC.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d); g.gain.setValueAtTime(v || .15, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g); g.connect(master); o.start(t); o.stop(t + d + .02); }
+function noise(len, f0, v, f1) { if (!AC) return; const t = AC.currentTime, b = AC.createBuffer(1, AC.sampleRate * len, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 1.6); const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.value = v; s.buffer = b; s.connect(f); f.connect(g); g.connect(master); s.start(); }
 function sfx(n) {
-  if (n === 'ok') { tone(660, .12, 'triangle', .14); tone(880, .18, 'triangle', .14, 0, .1); }
+  if (n === 'whoosh') { noise(.18, 1400, .16, 500); } else if (n === 'boom') { noise(.9, 420, .8, 60); tone(70, .6, 'sine', .4, 30); } else if (n === 'rope') { noise(.22, 900, .12, 1800); tone(320, .1, 'triangle', .08, 240, .05); } else if (n === 'hook') { noise(.2, 2200, .14, 700); tone(1500, .07, 'square', .06, 900, .26); } else if (n === 'wood') { tone(190, .07, 'square', .08, 120); tone(140, .08, 'triangle', .12, 90, .05); }
+  else if (n === 'ok') { tone(660, .12, 'triangle', .14); tone(880, .18, 'triangle', .14, 0, .1); }
   else if (n === 'bad') tone(180, .4, 'sawtooth', .12, 90);
   else if (n === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, 'triangle', .14, 0, i * .11));
   else if (n === 'click') tone(300, .06, 'square', .08);
@@ -110,6 +112,7 @@ function onWorld(W) {
   OBJ.x.forEach((m, i) => m.visible = !W.digs[i]);
   OBJ.ropes.forEach((g, i) => g.visible = !!W.ropes[i]);
   while (OBJ.pitons.length < W.pitons.length) { const p = W.pitons[OBJ.pitons.length], m = prop('it_piton', p.x, p.y + .1, p.z, 0, 1.6); m.rotation.x = -1.2; worldG.add(m); OBJ.pitons.push(m); }
+  drawLines(W);
   while (OBJ.flares.length) worldG.remove(OBJ.flares.pop());
   for (const f of W.flares) { const b = beacon(0xff3322); b.position.set(f.x, f.y, f.z); worldG.add(b); OBJ.flares.push(b); }
   if (W.won && phase === 'play') showWin();
@@ -155,7 +158,13 @@ function constrain(pz, n) {
   for (let i = 0; i < SKV.length; i++) { const v = SKV[i]; if (!v.alive || !v.g.visible || !v.P.body.visible || Math.abs(v.y - ME.y) > 2.5) continue; const dx = n.x - v.x, dz = n.z - v.z, d = Math.hypot(dx, dz); if (d < 1.0 && d > 1e-3) { n.x = v.x + dx / d; n.z = v.z + dz / d; } }
   for (const o of OTH.values()) { if (Math.abs(o.y - ME.y) > 1.3 || o.k) continue; const dx = n.x - o.x, dz = n.z - o.z, d = Math.hypot(dx, dz); if (d < .62 && d > 1e-3) { n.x = o.x + dx / d * .62; n.z = o.z + dz / d * .62; } }
 }
-function ropeNear(x, z) { if (!WS) return false; for (let i = 2; i < L.stakes.length; i++) { const s = L.stakes[i]; if (WS.ropes[i] && Math.abs(x - s.x) < 1.7 && z > s.baseZ - 2 && z < s.z + 1) return true; } return false; }
+// a rope to hold on to: ropes tied to stakes, ropes players hung themselves, or a rope a teammate holds. at=true returns the point on it
+function ropeNear(x, z, at) {
+  if (!WS) return false;
+  for (let i = 2; i < L.stakes.length; i++) { const s = L.stakes[i]; if (WS.ropes[i] && Math.abs(x - s.x) < 1.7 && z > s.baseZ - 2 && z < s.z + 1) return at ? { x: s.x, z } : true; }
+  for (const l of WS.lines || []) { let b = null, bd = 1.5; for (const q of l.p) { const d = Math.hypot(q[0] - x, q[2] - z); if (d < bd) { bd = d; b = q; } } if (b) return at ? { x: b[0], z: b[2] } : true; }
+  return !at && towOf(ME.id) ? true : false;
+}
 function pitonNear(x, y, z) { if (!WS) return false; for (const p of WS.pitons) if (Math.abs(p.x - x) < 1.4 && Math.abs(p.z - z) < 1.4 && Math.abs(p.y - y) < 1.8) return true; return false; }
 function inPit(x, y, z) { for (let i = 0; i < L.pits.length; i++) { const p = L.pits[i]; if (dist2(x, z, p.x, p.z) < p.r + 2.6 && y < p.top - 1.5) return i; } return -1; }
 function hurt(eff) {
@@ -164,7 +173,7 @@ function hurt(eff) {
   if (eff > 24 || maxSta() <= 5) knockOut();
 }
 function knockOut() { if (ME.ko) return; ME.ko = true; ME.koT = 0; ME.sta = 0; ME.mode = ''; if (!ME.drownT && getH(ME.x, ME.z) > -1) toast(T('t_ko'), 'bad'); }
-function respawn() { const c = L.camps[WS ? WS.cp : 0]; ME.x = c.x + 2 + myIdx * .7; ME.z = c.z - 2; ME.y = getH(ME.x, ME.z); ME.ko = false; ME.air = false; ME.slide = false; ME.mode = ''; ME.inj = Math.min(ME.inj, 45); ME.hun = Math.min(ME.hun, 30); ME.cold = Math.min(ME.cold, 15); ME.heat = Math.min(ME.heat, 15); ME.poison = Math.min(ME.poison, 10); ME.sta = maxSta(); ME.vx = ME.vy = ME.vz = 0; }
+function respawn() { const c = L.camps[WS ? WS.cp : 0]; ME.x = c.x + 2 + myIdx * .7; ME.z = c.z - 2; ME.y = getH(ME.x, ME.z); ME.ko = false; ME.air = false; ME.slide = false; ME.mode = ''; ME.zip = ME.pulled = null; ME.glide = false; ME.inj = Math.min(ME.inj, 45); ME.hun = Math.min(ME.hun, 30); ME.cold = Math.min(ME.cold, 15); ME.heat = Math.min(ME.heat, 15); ME.poison = Math.min(ME.poison, 10); ME.sta = maxSta(); ME.vx = ME.vy = ME.vz = 0; }
 
 // ---------------------------------------------------------------- my movement
 // ---------------------------------------------------------------- biomes: heat in the canyon, frost on the icy slopes, lava and steam vents on the volcano
@@ -172,7 +181,7 @@ function biomeHazards(dt) {
   const me = ME, b = biomeAt(me.z);
   if (b !== me.bio) { const prev = me.bio; me.bio = b; if (b >= 0 && b > prev) showBiome(b); }
   const near = (x, z, r) => Math.hypot(me.x - x, me.z - z) < r;
-  const fire = L.camps.some(c => near(c.x, c.z, 6.5) && Math.abs(me.y - c.y) < 4) || (WS && WS.flares.some(f => near(f.x, f.z, 9)));
+  const fire = me.quick[me.sel] === 'torch' || L.camps.some(c => near(c.x, c.z, 6.5) && Math.abs(me.y - c.y) < 4) || (WS && WS.flares.some(f => near(f.x, f.z, 9)));
   const oasis = OASES.some(o => near(o.x, o.z, o.r + 1.5));
   let dCold = -6, dHeat = -6;
   const gust = b === B_STORM && WS ? gustAt(WS.time) : null;
@@ -215,6 +224,7 @@ function showBiome(b) {
 function updateMe(dt) {
   const me = ME, mx = maxSta();
   me.hun = Math.min(60, me.hun + dt / 11); if (me.boost > 0) me.boost -= dt;
+  if (gearMove(dt)) { if (!me.ko) biomeHazards(dt); return; }
   if (me.held >= 0) { const v = SKV[me.held]; if (v) { const h = skelHand(v); me.x = h.x; me.y = h.y - 1.2; me.z = h.z; me.ry = v.ry + Math.PI; } me.anim = 'air'; me.air = false; me.moving = true; return; }
   if (me.punch > 0) me.punch -= dt;
   if (me.ko) { me.koT += dt; me.anim = 'ko'; me.y += (getH(me.x, me.z) - me.y) * Math.min(1, dt * 8); return; }
@@ -244,13 +254,13 @@ function updateMe(dt) {
   }
   const prevZ = me.z, n = { x: me.x, z: me.z };
   if (me.air) {
-    me.vy -= 23 * dt; n.x += me.vx * dt; n.z += me.vz * dt; constrain(prevZ, n); me.x = n.x; me.z = n.z; me.y += me.vy * dt; me.peak = Math.max(me.peak, me.y); me.anim = 'air';
+    me.vy -= 23 * dt; glideAir(dt); n.x += me.vx * dt; n.z += me.vz * dt; constrain(prevZ, n); me.x = n.x; me.z = n.z; me.y += me.vy * dt; me.peak = Math.max(me.peak, me.y); me.anim = me.glide ? 'glide' : 'air';
     const g = groundAt(me.x, me.z);
-    if (me.y <= g) { me.y = g; me.air = false; const sea = g < -.6; if (!sea && !me.noFall) hurt(me.peak - g); me.noFall = false; if (me.peak - g > 1.5) sfx('thud'); me.vx = me.vz = 0; }
+    if (me.y <= g) { me.y = g; me.air = false; const sea = g < -.6; if (!sea && !me.noFall) hurt(me.peak - g); me.noFall = false; if (me.peak - g > 1.5) sfx('thud'); if (!sea && me.vy < -5) dust(me.x, g + .05, me.z, me.vy < -12 ? 14 : 7, dustColor(me.x, me.z), { s: .26, sp: 1.8 }); if (me.vy < -13) CAM.shake = Math.max(CAM.shake || 0, .3); me.glide = false; me.vx = me.vz = 0; }
     return;
   }
   const sl = slopeAt(me.x, me.z), brd = onBridge(me.x, me.z), g0 = groundAt(me.x, me.z);
-  const swim = g0 < -1.05, steep = sl.ang > .73 && !brd && !swim; me.steep = steep;
+  const swim = g0 < -1.05, steep = sl.ang > .73 && !brd && !swim; me.steep = steep; if (!steep) me.glide = false;
   if (me.slide && (!steep || (me.sta > 12 && pitonNear(me.x, me.y, me.z)))) { me.slide = false; hurt((me.slideTop - me.y) * .55); }
   if (steep && (me.sta <= 0 || me.slide)) {                     // out of stamina: slide down
     if (!me.slide) { me.slide = true; me.slideTop = me.y; toast(T('t_slip'), 'bad'); }
@@ -260,13 +270,13 @@ function updateMe(dt) {
   if (steep) {                                                  // climbing: controls follow the wall, not the camera
     const rope = ropeNear(me.x, me.z), pit = inPit(me.x, me.y, me.z) >= 0, pin = pitonNear(me.x, me.y, me.z);
     let rx = -sl.gz, rz = sl.gx; if (rx * -fz + rz * fx < 0) { rx = -rx; rz = -rz; }          // "right" along the wall as the camera sees it
-    const ca = Math.cos(sl.ang), k = rope ? 1.5 : 1;
+    const ca = Math.cos(sl.ang), k = (rope ? 1.5 : 1) * climbSpeed();
     for (const sd of ['L', 'R']) { const H = VM.hand[sd]; if (H && H.ready) { H.ready = false; handStep(sd, sl, ca, rx, rz); n.x = me.x; n.z = me.z; } }   // hand-over-hand (first person)
     if (me.lunge > 0) { me.lunge -= dt; n.x += sl.gx * ca * 6.2 * dt; n.z += sl.gz * ca * 6.2 * dt; }
     else if (moving) {
       const up = iz > 0 ? 1.75 : 2.3;                                                       // m/s along the rock, faster going down
       n.x += (sl.gx * iz * ca * up + rx * ix * 1.55) * k * dt; n.z += (sl.gz * iz * ca * up + rz * ix * 1.55) * k * dt;
-      drain((iz > 0 ? 5.2 : iz < 0 ? 1.6 : 3.2) * (rope ? .32 : 1) * (pit ? 9 : 1) * (me.bio === B_SNOW || me.bio === B_STORM ? 1.2 : 1));
+      drain(climbCost() * (iz > 0 ? 5.2 : iz < 0 ? 1.6 : 3.2) * (rope ? .32 : 1) * (pit ? 9 : 1) * (me.bio === B_SNOW || me.bio === B_STORM ? 1.2 : 1));
     } else if (pin || rope) me.sta = Math.min(mx, me.sta + 4.5 * dt); else drain(1.0);
     constrain(prevZ, n); me.x = n.x; me.z = n.z; me.y = groundAt(me.x, me.z); me.anim = 'climb'; me.ry = Math.atan2(sl.gx, sl.gz);
     if (KEY.Space && !KEY._jl) {
@@ -308,14 +318,15 @@ function updateMe(dt) {
   // campfire rest
   if (!moving) for (const c of L.camps) if (dist2(me.x, me.z, c.x, c.z) < 4.5 && Math.abs(me.y - c.y) < 3) { me.inj = Math.max(0, me.inj - dt * 2.2); me.sta = Math.min(maxSta(), me.sta + 6 * dt); me.sit = true; me.anim = 'sit'; }
 }
-function myState() { const h = ME.quick[ME.sel]; return { i: ME.id, x: +ME.x.toFixed(2), y: +ME.y.toFixed(2), z: +ME.z.toFixed(2), r: +ME.ry.toFixed(2), a: ME.anim, m: ME.moving ? 1 : 0, s: Math.round(ME.sta), mx: Math.round(maxSta()), k: ME.ko ? 1 : 0, h: h || '', f: (ME.sawing ? 1 : 0) | (has('saw') ? 2 : 0) }; }
+function myState() { const h = ME.quick[ME.sel], ly = Math.atan2(Math.sin(CAM.yaw - ME.ry), Math.cos(CAM.yaw - ME.ry)); return { l: [+(Math.abs(ly) > 2 ? 0 : ly).toFixed(2), +CAM.pitch.toFixed(2)], zp: ME.zip ? [+ME.zip.x.toFixed(1), +ME.zip.y.toFixed(1), +ME.zip.z.toFixed(1)] : 0, i: ME.id, x: +ME.x.toFixed(2), y: +ME.y.toFixed(2), z: +ME.z.toFixed(2), r: +ME.ry.toFixed(2), a: myAnim(), m: ME.moving ? 1 : 0, s: Math.round(ME.sta), mx: Math.round(maxSta()), k: ME.ko ? 1 : 0, h: h || '', f: (ME.sawing ? 1 : 0) | (has('saw') ? 2 : 0) | (ME.hauling ? 4 : 0) }; }
+function myAnim() { if (ME.punch > 0) return ME.atk; if (ME.emote && ME.anim === 'idle') return ME.emote.a; return ME.anim; }
 function onStates(m) {
-  onSkelStates(m.sk);
+  onSkelStates(m.sk); TOW = m.tw || [];
   if (WS && m.tm != null && !Net.isHost) WS.time = m.tm;
   for (const s of m.l) {
     if (s.i === ME.id) continue; let o = OTH.get(s.i);
     if (!o) { const lp = lobby.players.find(p => p.id === s.i) || { n: '?', c: 0 }; o = { g: makeChar(lp.c, lp.n), x: s.x, y: s.y, z: s.z, ry: s.r, c: lp.c, n: lp.n }; scene.add(o.g); OTH.set(s.i, o); }
-    o.tx = s.x; o.ty = s.y; o.tz = s.z; o.tr = s.r; o.a = s.a; o.m = s.m; o.s = s.s; o.mx = s.mx; o.k = s.k; o.h = s.h; o.f = s.f; o.seen = performance.now();
+    o.tx = s.x; o.ty = s.y; o.tz = s.z; o.tr = s.r; o.a = s.a; o.m = s.m; o.s = s.s; o.mx = s.mx; o.k = s.k; o.h = s.h; o.f = s.f; o.lk = s.l; o.zp = s.zp; o.seen = performance.now();
   }
   for (const [id, o] of OTH) if (!m.l.some(s => s.i === id)) { scene.remove(o.g); OTH.delete(id); }
 }
@@ -325,7 +336,7 @@ function updateOthers(dt) {
     if (o.tx == null) continue;
     if (Math.abs(o.tx - o.x) + Math.abs(o.tz - o.z) + Math.abs(o.ty - o.y) > 14) { o.x = o.tx; o.y = o.ty; o.z = o.tz; }
     o.x += (o.tx - o.x) * k; o.y += (o.ty - o.y) * k; o.z += (o.tz - o.z) * k; let d = o.tr - o.ry; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; o.ry += d * k;
-    o.g.position.set(o.x, o.y, o.z); o.g.rotation.y = o.ry; animChar(o.g, o.a, dt, 0, o.m); setHeld(o.g, o.a === 'carry' || o.a === 'climb' || o.a === 'tree' ? '' : o.h); o.g.userData.tired = o.a === 'climb' && o.s < 22;
+    o.g.position.set(o.x, o.y, o.z); o.g.rotation.y = o.ry; o.g.userData.look = o.lk; const tb = towBy([...OTH].find(q => q[1] === o)[0]), tt = tb && who(tb); o.g.userData.aim = tt ? handPos(tt, .8) : null; setHeld(o.g, ['carry', 'climb', 'tree', 'haul', 'swim', 'ko', 'glide'].includes(o.a) ? '' : o.h); animChar(o.g, o.a, dt, 0, o.m); o.g.userData.tired = o.a === 'climb' && o.s < 22;
   }
 }
 
@@ -336,9 +347,15 @@ function findInteract() {
   const me = ME, W = WS; if (!W || me.ko) return null; let best = null, bd = 1e9;
   const C = (d, o) => { if (d < bd) { bd = d; best = o; } }, D = p => Math.hypot(p.x - me.x, p.z - me.z) + Math.abs((p.y == null ? me.y : p.y) - me.y) * .5;
   if (me.held >= 0) return { label: T('t_grabbed'), go: () => { } };
-  { const si = skelNear(me.x, me.y, me.z, 2.8); if (si >= 0 && !me.steep) return { label: '💀 ' + T('i_hit') + (ME.quick[ME.sel] === 'shovel' ? ' ⛏️×2' : ''), go: () => { if (ME.sta < 8) return hint('t_tired'); ME.sta -= 8; ME.punch = .35; act({ k: 'hit', i: si, sh: ME.quick[ME.sel] === 'shovel' ? 1 : 0 }); } }; }
+  { const si = skelNear(me.x, me.y, me.z, 2.8); if (si >= 0 && !me.steep) return { label: '💀 ' + T('i_hit') + (ITEMS[ME.quick[ME.sel]] && ITEMS[ME.quick[ME.sel]].w ? ' ' + ITEMS[ME.quick[ME.sel]].ic + '×' + ITEMS[ME.quick[ME.sel]].w : ''), go: () => { const q = ME.quick[ME.sel]; attack(q && ITEMS[q].w ? q : ''); } }; }
   if (me.mode === 'plat') return { label: T('i_down'), go: () => { me.mode = 'tree'; me.treeH = 13.4; } };
   if (me.mode === 'tree') return null;
+  if (me.mode === 'trunk' || me.mode === 'perch') return trunkInteract();
+  if (me.zip || me.pulled) return null;
+  { const tb = towBy(me.id), to = tb && OTH.get(tb); if (to && !me.steep && !me.air) return { label: '🪢 ' + T('i_hauling') + ' ' + to.n + '  (' + Math.round(Math.hypot(to.x - me.x, to.y - me.y, to.z - me.z)) + ' m)', hold: 999, hauling: true, anim: 'haul', to, go: () => { } }; }
+  if (me.quick[me.sel] === 'rope' && !me.steep && !me.air) { const tt = towTarget(); if (tt) C(1.6, { label: '🪢 ' + T('i_tow') + ' ' + tt.o.n, go: () => useGear('rope') }); }
+  for (const l of W.lines || []) { const d = Math.hypot(l.p[0][0] - me.x, l.p[0][2] - me.z); if (d < 1.8 && Math.abs(l.p[0][1] - me.y) < 1.5) C(d + .4, { label: T('i_unrope'), hold: 1, go: () => { if (invFull()) return hint('t_full'); act({ k: 'unline', id: l.id }); } }); }
+  if (!me.steep && !me.air) { const t = trunkNear(me.x, me.z, me.y + .4, .95); if (t) C(2.2, { label: '🌴 ' + T('i_trunk'), go: () => trunkStart(t) }); }
   const myLog = W.logs.find(l => l.car.includes(me.id));
   if (myLog) return { label: T('i_droplog') + (myLog.car.length < myLog.need ? '  (' + myLog.car.length + '/' + myLog.need + ' ' + T('i_carriers') + ')' : ''), go: () => act({ k: 'log', id: myLog.id }) };
   for (const m of OBJ.items.values()) { const it = m.userData.it, d = D(it); if (d < 2.3) C(d - .5, { label: T('i_pick') + ' ' + ITEMS[it.t].ic + ' ' + T('it_' + it.t), go: () => { if (invFull()) return hint('t_full'); act({ k: 'pick', id: it.id }); } }); }
@@ -385,13 +402,13 @@ function updateInteract(dt) {
   const it = findInteract(); curI = it;
   if (!it) { $('prompt').style.display = 'none'; holdT = 0; return; }
   $('prompt').style.display = 'block'; let pr = 0;
-  if (it.hold && KEY.KeyE && !ME.steep && !ME.air) { holdT += dt; pr = Math.min(1, holdT / it.hold); if (it.anim) ME.anim = it.anim; if (it.sawing) { ME.sawing = true; if (!teammates().some(t => (t.o.f & 1) && dist2(t.o.x, t.o.z, L.tree.x, L.tree.z) < 9)) hint('h_saw2'); if (ME.boost <= 0) ME.sta = Math.max(0, ME.sta - 2.5 * dt); } if (holdT >= it.hold) { holdT = 0; KEY.KeyE = false; it.go(); } }
+  if (it.hold && KEY.KeyE && !ME.steep && !ME.air) { holdT += dt; pr = Math.min(1, holdT / it.hold); if (it.anim) ME.anim = it.anim; if (it.hauling) { if (ME.sta > 1) { ME.hauling = true; ME.moving = true; ME.ry = Math.atan2(it.to.x - ME.x, it.to.z - ME.z); if (ME.boost <= 0) ME.sta = Math.max(0, ME.sta - 9 * dt); } else { ME.anim = 'idle'; hint('t_tired'); } } if (it.sawing) { ME.sawing = true; if (!teammates().some(t => (t.o.f & 1) && dist2(t.o.x, t.o.z, L.tree.x, L.tree.z) < 9)) hint('h_saw2'); if (ME.boost <= 0) ME.sta = Math.max(0, ME.sta - 2.5 * dt); } if (holdT >= it.hold) { holdT = 0; KEY.KeyE = false; it.go(); } }
   else holdT = 0;
-  $('prompt').innerHTML = `<b>E</b> ${it.label}${it.hold ? `<span class="holdbar"><span style="width:${it.sawing ? WS.saw.p * 100 : pr * 100}%"></span></span>` : ''}`;
+  $('prompt').innerHTML = `<b>E</b> ${it.label}${it.hold ? `<span class="holdbar"><span style="width:${it.sawing ? WS.saw.p * 100 : it.hauling ? 100 - Math.hypot(it.to.x - ME.x, it.to.y - ME.y, it.to.z - ME.z) / TOW_LEN * 100 : pr * 100}%"></span></span>` : ''}`;
 }
 function pressE() { if (ME.held >= 0) { act({ k: 'struggle', i: ME.held }); sfx('click'); return; } if (curI && !curI.hold) curI.go(); }
 function useItem() {
-  const t = ME.quick[ME.sel]; if (!t || ME.ko) return; const d = ITEMS[t];
+  const t = ME.quick[ME.sel]; if (ME.ko || ME.held >= 0 || useGear(t) || !t) return; const d = ITEMS[t];
   if (d.food) { ME.hun = Math.max(0, ME.hun - d.food); if (t !== 'can') ME.heat = Math.max(0, ME.heat - 10); ME.quick[ME.sel] = null; sfx('eat'); toast(T('t_ate')); }
   else if (t === 'medkit') { if (ME.inj < 3 && ME.poison < 3) return hint('t_healthy'); ME.inj = Math.max(0, ME.inj - 55); ME.poison = 0; ME.quick[ME.sel] = null; sfx('ok'); }
   else if (t === 'drink') { ME.boost = 16; ME.heat = Math.max(0, ME.heat - 30); ME.sta = maxSta(); ME.quick[ME.sel] = null; sfx('ok'); toast(T('t_boost')); }
@@ -422,13 +439,15 @@ function showMap(i) {
 let REVEAL = {}; const peekAt = {};
 function peek(w) { if (REVEAL[w]) return; const n = performance.now(); if (peekAt[w] && n - peekAt[w] < 1500) return; peekAt[w] = n; act({ k: 'peek', w }); }
 function onEv(e) {
+  if (onGearEv(e)) return;
   if (e.k === 'grab') { ME.held = e.sk; ME.mode = ''; ME.slide = false; toast(T('t_grabbed'), 'bad'); sfx('hurt'); return; }
   if (e.k === 'throw') { if (ME.held < 0) return; ME.held = -1; ME.air = true; ME.noFall = false; ME.peak = ME.y; ME.vx = e.vx; ME.vy = e.vy; ME.vz = e.vz; toast(T('t_thrown'), 'bad'); return; }
   if (e.k === 'reveal') { REVEAL[e.w] = e.v; return; }
   if (e.k === 'toast') toast(T(e.key, e.a), 'ev');
   else if (e.k === 'sfx') sfx(e.s);
   else if (e.k === 'got') { if (!giveItem(e.it)) act({ k: 'drop', it: e.it, x: ME.x, z: ME.z, y: ME.y + 1 }); else sfx('pick'); }
-  else if (e.k === 'pull' || e.k === 'haul') { ME.x = e.x; ME.z = e.z; ME.y = getH(e.x, e.z); ME.air = false; ME.slide = false; ME.sta = Math.min(maxSta(), ME.sta + 10); toast(T('t_pulled', [e.by]), 'ev'); sfx('ok'); }
+  else if (e.k === 'pull' || e.k === 'haul') { ME.pulled = { fx: ME.x, fy: ME.y, fz: ME.z, x: e.x, y: getH(e.x, e.z), z: e.z, t: 0, d: clamp(Math.hypot(e.x - ME.x, getH(e.x, e.z) - ME.y, e.z - ME.z) / 3.2, .8, 2.6) }; ME.mode = ''; ME.air = false; ME.slide = false; toast(T('t_pulled', [e.by]), 'ev'); sfx('ok'); }
+  else if (e.k === 'boost' && ME.steep) { ME.lunge = .75; ME.slide = false; ME.sta = Math.min(maxSta(), ME.sta + 6); toast(T('t_boosted', [e.by]), 'ev'); sfx('ok'); }
   else if (e.k === 'boost') { let gained = 0; for (let i = 0; i < 60 && gained < 4.2; i++) { const s = slopeAt(ME.x, ME.z), y0 = getH(ME.x, ME.z); if (s.ang < .5 && i > 3) break; ME.x += s.gx * .25; ME.z += s.gz * .25; gained += getH(ME.x, ME.z) - y0; } ME.y = getH(ME.x, ME.z); toast(T('t_boosted', [e.by]), 'ev'); sfx('ok'); }
   else if (e.k === 'revive') { if (ME.ko) { ME.ko = false; ME.inj = Math.min(ME.inj, 60); ME.hun = Math.min(ME.hun, 25); ME.sta = maxSta() * .5; toast(T('t_revived', [e.by]), 'ev'); sfx('ok'); } }
 }
@@ -436,6 +455,10 @@ function onEv(e) {
 // ---------------------------------------------------------------- camera
 const _v = new THREE.Vector3();
 function updateCamera(dt) {
+  updateCameraBase(dt);
+  if (CAM.shake > .01) { const q = CAM.shake * .16; camera.position.x += Math.sin(GFX.t * 61) * q; camera.position.y += Math.sin(GFX.t * 73) * q; camera.rotation.z += Math.sin(GFX.t * 47) * q * .25; CAM.shake *= Math.exp(-dt * 6); }
+}
+function updateCameraBase(dt) {
   if (FP()) { updateCameraFP(dt); return; }
   const me = ME, ty = me.y + 1.55, cp = Math.cos(CAM.pitch), sp = Math.sin(CAM.pitch), fx = Math.sin(CAM.yaw), fz = Math.cos(CAM.yaw);
   const wall = ME.anim === 'climb' || ME.anim === 'slide'; CAM.dz = (CAM.dz || 0) + ((wall ? 1.6 : 0) - (CAM.dz || 0)) * Math.min(1, dt * 3);
@@ -476,7 +499,7 @@ function updateHud(dt) {
   hudAcc += dt; if (hudAcc < .25) return; hudAcc = 0;
   $('alt').textContent = Math.max(0, Math.round(ME.y)) + ' m';
   $('cross').style.display = FP() ? 'block' : 'none';
-  $('keys').textContent = ME.anim === 'climb' ? T(FP() ? 'k_climb_fp' : 'k_climb') : 'WASD · Shift · Space · E · F · G · Tab · 1-3 · Esc';
+  $('keys').textContent = ME.anim === 'climb' ? T(FP() ? 'k_climb_fp' : 'k_climb') : ME.anim === 'tree' ? T('i_tree_keys') : 'WASD · Shift · Space · E · F · G · Q · Tab · 1-3 · 5-8 · Esc';
   const row = (n, c, sta, mxs, ko, me, extra) => `<div class="mate${ko ? ' ko' : ''}${me ? ' me' : ''}"><div class="ph" style="background-image:url(${ui.thumbs[c] || ''})"></div><div class="inf"><div class="nm"><span>${ko ? '💀 ' : ''}${esc(n)}</span><em>${extra}</em></div><div class="mbar"><div style="width:${clamp(sta || 0, 0, 100)}%"></div><i style="width:${100 - (mxs == null ? 100 : mxs)}%"></i></div></div></div>`;
   const mine = lobby.players.find(p => p.id === ME.id) || { n: SAVE.name || T('char' + SAVE.ch), c: SAVE.ch };
   let h = row(mine.n, mine.c, ME.sta, mx, ME.ko, true, Math.round(ME.sta) + '%');
@@ -496,26 +519,26 @@ function frame(now) {
   const dt = Math.min(.05, (now - lastT) / 1000 || .016); lastT = now; GFX.t += dt;
   if (phase === 'play') {
     updateMe(dt); updateInteract(dt);
-    if (ME.g) { ME.g.position.set(ME.x, ME.y, ME.z); let d = ME.ry - ME.g.rotation.y; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; ME.g.rotation.y += d * Math.min(1, dt * 14); animChar(ME.g, ME.punch > 0 ? 'punch' : ME.anim, dt, 0, ME.moving); setHeld(ME.g, ME.anim === 'climb' || ME.anim === 'tree' || ME.anim === 'carry' || ME.anim === 'swim' ? '' : ME.quick[ME.sel]); ME.g.userData.tired = ME.anim === 'climb' && ME.sta < 22; }
+    if (ME.g) { ME.g.position.set(ME.x, ME.y, ME.z); let d = ME.ry - ME.g.rotation.y; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; ME.g.rotation.y += d * Math.min(1, dt * 14); const gu = ME.g.userData, tb = towBy(ME.id), tt = tb && who(tb); let ly = CAM.yaw - ME.ry; ly = Math.atan2(Math.sin(ly), Math.cos(ly)); gu.look = [Math.abs(ly) > 2 ? 0 : ly, CAM.pitch * .8]; gu.trunk = ME.mode === 'trunk' ? ME.trunk : null; gu.aim = tt ? handPos(tt, .8) : null; if (ME.emote) { ME.emote.t -= dt; if (ME.emote.t <= 0 || ME.moving) ME.emote = null; if (ME.emote && ME.emote.a === 'point') ME.ry = CAM.yaw; } setHeld(ME.g, ['climb', 'tree', 'carry', 'swim', 'haul', 'ko', 'glide'].includes(ME.anim) ? '' : ME.quick[ME.sel]); animChar(ME.g, myAnim(), dt, 0, ME.moving); ME.g.userData.tired = ME.anim === 'climb' && ME.sta < 22; }
     updateOthers(dt); updateDynamic(dt);
     if (!Net.isHost) { sendAcc += dt; if (sendAcc > .075) { sendAcc = 0; Net.toHost({ t: 'p', s: myState() }); } }
     updateCamera(dt); updateViewmodel(dt); updateHud(dt);
     updateMood(ME.z, dt, ME.x, ME.y, ME.z);
     updateHazards(dt, ME.z, WS ? WS.time : GFX.t);
     if (AC) { const jung = sstep(40, 70, ME.z) * (1 - sstep(320, 350, ME.z)); ambF.frequency.value = lerp(lerp(520, 900, sstep(300, 500, ME.z)), 300, jung); ambG.gain.value = lerp(.06, .025, jung) + sstep(380, 520, ME.z) * .05; if (jung > .5 && Math.random() < dt * .5) sfx('bird'); if ((ME.anim === 'walk' || ME.anim === 'run' || (ME.anim === 'climb' || ME.anim === 'tree') && ME.moving)) { stepAcc += dt * (ME.anim === 'run' ? 1.6 : 1); if (stepAcc > .38) { stepAcc = 0; sfx('step'); } } }
-    updateAnimals(dt, [ME, ...OTH.values()]); updateSkeletons(dt);
+    updateAnimals(dt, [ME, ...OTH.values()]); updateSkeletons(dt); updateGear(dt);
   } else if (phase === 'intro') {
     updateIntro(dt); updateAnimals(dt, []);
   } else {
     menuCamera(GFX.t); updateMood(-20, dt, L.plane.x, L.plane.y, L.plane.z); updateAnimals(dt, []);
   }
-  cullChunks();
-  renderer.render(scene, camera);
+  cullChunks(); updateLook(dt);
+  renderLook();
   if (SET.fps) { fpsN++; fpsT += dt; if (fpsT > .5) { $('fps').textContent = Math.round(fpsN / fpsT) + ' FPS'; fpsN = 0; fpsT = 0; } }
 }
 function onStart(m) {
   if (m.W.seed !== SEED || !OBJ.gate) genWorld(m.W.seed);
-  buildWorldScene(); WS = null;
+  buildWorldScene(); WS = null; gearReset();
   myIdx = m.idx; ME.id = Net.id; OTH.forEach(o => scene.remove(o.g)); OTH.clear();
   Object.assign(ME, { sta: 100, inj: 0, hun: 0, ko: false, air: false, slide: false, mode: '', quick: [null, null, null], pack: [null, null, null, null, null, null], sel: 0, boost: 0, falls: 0 });
   if (ME.g) scene.remove(ME.g); ME.g = makeChar(SAVE.ch); scene.add(ME.g); buildViewmodel(SAVE.ch);

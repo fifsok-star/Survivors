@@ -250,17 +250,18 @@ const ITEMS = {
 function newWorld(nPlayers) {
   const r = rng((Math.random() * 1e9) | 0);
   let id = 1;
-  const W = { rev: 1, seed: SEED, n: nPlayers, items: [], logs: [], pitons: [], flares: [] };
+  const W = { rev: 1, seed: SEED, n: nPlayers, items: [], logs: [], pitons: [], flares: [], lines: [], lineId: 0, picked: {}, scouted: {} };
   const it = (t, x, z, y) => W.items.push({ id: id++, t, x, z, y: y == null ? getH(x, z) : y });
   it('rope', 3, 6); it('map', -2, 9); it('medkit', 5, 3); it('can', -4, 4); it('can', 9, 0); it('compass', 2, 12); it('flare', -6, 0);
   it('shovel', L.tail.x + 3, L.tail.z - 2); it('drink', L.tail.x - 2, L.tail.z + 3); it('flare', L.wing.x, L.wing.z + 3);
+  it('rope', -7, 7); it('sling', 7, 9); it('torch', L.tail.x + 1, L.tail.z - 3); it('hook', L.wing.x - 2, L.wing.z - 3); it('spear', pathX(96) + 3, 96); it('bomb', pathX(150) - 3, 150); it('bomb', pathX(152) - 3, 152); it('axe', 6, 340); it('chalk', -10, 341); it('rope', 1, 343);
   for (let i = 0; i < 7; i++) it('coconut', -60 + r() * 120, -18 + r() * 40);
   for (let z = 60; z < 320; z += 17) { const s = r() < .5 ? -1 : 1; it(r() < .5 ? 'banana' : 'coconut', pathX(z) + s * (5 + r() * 10), z + r() * 8); }
   it('piton', -5, 342); it('piton', 9, 341); it('piton', -8, ledgeZ(1, -8)); it('piton', 12, ledgeZ(2, 12) - 1); it('can', 3, ledgeZ(1, 3) + 2); it('banana', -11, ledgeZ(4, -11)); it('drink', 9, ledgeZ(5, 9));
   it('piton', -3, ledgeZ(4, -3) + 1); it('piton', 6, ledgeZ(5, 6) + 1); it('medkit', -5, ledgeZ(3, -5) + 1);
   WX.forEach((w, i) => w.sh.forEach((sh, k) => { if ((i + k) % 2) return; const x = (sh.x0 + sh.x1) / 2, u = WALLS[i][1] * sh.t; let zz = WALLS[i][0] + wallOff(i, x); for (let q = 0; q < 200 && wallH(zz, x) - wallH(WALLS[i][0] - 9, x) < WALLS[i][2] * sh.t - .05; q++) zz += .25; it(['banana', 'piton', 'drink', 'can'][(i + k) % 4], x, zz + Math.min(1.2, sh.d / 3)); }));
   for (let i = 3; i < WALLS.length; i++) { const bi = wallBiome(i), x = (r() * 2 - 1) * 14, pool = [['drink', 'coconut', 'piton'], ['medkit', 'banana', 'piton'], ['drink', 'drink', 'can', 'piton'], ['tea', 'flare', 'tea', 'piton', 'can'], ['tea', 'piton', 'rope', 'can'], ['drink', 'medkit', 'piton', 'tea']][bi]; it(pool[(r() * pool.length) | 0], x, ledgeZ(i, x) + 2 + r() * 8); }
-  const LOOT = { '-1': ['banana', 'coconut', 'can', 'rope', 'medkit', 'flare', 'compass', 'drink'], 0: ['piton', 'rope', 'can', 'drink', 'medkit', 'banana'], 1: ['medkit', 'medkit', 'banana', 'piton', 'rope', 'can'], 2: ['drink', 'drink', 'coconut', 'piton', 'medkit', 'can'], 3: ['tea', 'tea', 'flare', 'can', 'piton', 'rope'], 4: ['tea', 'piton', 'piton', 'rope', 'can', 'drink'], 5: ['drink', 'medkit', 'piton', 'rope', 'tea', 'can'] };
+  const LOOT = { '-1': ['banana', 'can', 'rope', 'medkit', 'flare', 'compass', 'drink', 'spear', 'bomb', 'sling', 'torch', 'chalk'], 0: ['piton', 'rope', 'can', 'drink', 'medkit', 'chalk', 'hook', 'axe', 'bomb'], 1: ['medkit', 'medkit', 'piton', 'rope', 'can', 'torch', 'bomb', 'chalk', 'spear'], 2: ['drink', 'drink', 'coconut', 'piton', 'medkit', 'chute', 'chalk', 'hook'], 3: ['tea', 'tea', 'flare', 'can', 'torch', 'rope', 'axe', 'chalk'], 4: ['tea', 'piton', 'rope', 'can', 'hook', 'chute', 'chalk', 'bomb'], 5: ['drink', 'medkit', 'rope', 'hook', 'chute', 'bomb', 'chalk'] };
   W.skel = L.skels.map(() => ({ on: r() < .7 ? 1 : 0, hp: SK_HP, dead: 0 })); if (W.skel.filter(s => s.on).length < 3) W.skel.forEach((s, i) => { if (i % 2 === 0) s.on = 1; });
   W.bags = L.bags.map(b => { const pool = LOOT[b.b], n = 2 + (r() < .45 ? 1 : 0), loot = []; for (let k = 0; k < n; k++) loot.push(pool[(r() * pool.length) | 0]); return { loot }; });
   W.logs = L.logs.map((g, i) => ({ id: i, x: g.x, z: g.z, ry: r() * 3, len: g.len, need: Math.max(2, Math.min(g.need, nPlayers)), car: [], br: -1, slot: 0 }));
@@ -279,7 +280,7 @@ function newWorld(nPlayers) {
   return W;
 }
 const CHEST_LOOT = {
-  crate0: ['banana', 'piton'], crate1: ['can', 'flare'], crate2: ['drink', 'medkit'], crate3: ['piton', 'coconut'], crate4: ['drink', 'piton'],
-  vault: ['saw', 'can'], pit0: ['rope', 'piton', 'piton', 'can'], pit1: ['map2', 'piton', 'piton', 'medkit'], lever: ['rope', 'piton', 'piton', 'drink'],
-  dig0: ['idol', 'drink', 'piton', 'piton'], dig1: ['idol', 'drink', 'drink', 'medkit']
+  crate0: ['banana', 'piton', 'bomb'], crate1: ['can', 'flare', 'spear'], crate2: ['drink', 'medkit', 'chalk'], crate3: ['piton', 'hook', 'rope'], crate4: ['drink', 'piton', 'chalk'],
+  vault: ['saw', 'can', 'axe'], pit0: ['rope', 'piton', 'piton', 'can'], pit1: ['map2', 'piton', 'piton', 'medkit'], lever: ['rope', 'piton', 'chute', 'drink'],
+  dig0: ['idol', 'drink', 'hook', 'chute'], dig1: ['idol', 'drink', 'bomb', 'bomb', 'medkit']
 };

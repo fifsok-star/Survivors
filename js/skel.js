@@ -1,7 +1,7 @@
 // Survivors - giant skeletons: they roam a patch of the island, chase whoever comes close, grab them and throw them.
 // Beat them together: punches (a shovel hits harder), flares burn them, and a grabbed player can wriggle free with E.
 'use strict';
-const SK_HP = 8, SK_SCALE = 1.55;
+const SK_HP = 12, SK_SCALE = 1.55;
 const SKV = [];          // client visuals: { g, P, x, y, z, ry, st, vic, tx, ty, tz, tr }
 const SK_ST = ['idle', 'chase', 'grab', 'stun', 'flee', 'dead'];
 
@@ -128,18 +128,21 @@ function skelThrow(s, i, sp, up) {
 function skelHostAct(pid, a, st) {
   const W = Host.W, s = Host.SK && Host.SK[a.i], w = W.skel && W.skel[a.i]; if (!s || !w || !w.on || w.dead) return false;
   if (a.k === 'hit') {
-    if (Math.hypot(st.x - s.x, st.z - s.z) > 3.2) return false;
-    w.hp -= a.sh ? 2 : 1; hostEv('*', { k: 'sfx', s: 'bonk' });
-    if (s.vic) skelThrow(s, a.i, 3, 5);
-    s.st = 3; s.t = 0; s.stunT = .7; s.cd = Math.max(s.cd, 1.2);
-    if (w.hp <= 0) skelDie(a.i);
+    if (Math.hypot(st.x - s.x, st.z - s.z) > ((ITEMS[a.w] || {}).reach || 2.9) + .7) return false;
+    skelDamage(a.i, (ITEMS[a.w] && ITEMS[a.w].w) || 1, st.x, st.z, .7);
     return true;
   }
   if (a.k === 'struggle' && s.vic === pid) { if (++s.str >= 7) skelThrow(s, a.i, 2.5, 4); return false; }
   return false;
 }
 function skelFlare(x, z) {                     // a flare lit near a skeleton burns it and sends it running
-  if (!Host.SK) return; Host.SK.forEach((s, i) => { const w = Host.W.skel[i]; if (!w || !w.on || w.dead || Math.hypot(s.x - x, s.z - z) > 7) return; w.hp -= 3; if (s.vic) skelThrow(s, i, 3, 5); s.st = 4; s.t = 0; s.fx = x; s.fz = z; if (w.hp <= 0) skelDie(i); });
+  if (!Host.SK) return; Host.SK.forEach((s, i) => { const w = Host.W.skel[i]; if (!w || !w.on || w.dead || Math.hypot(s.x - x, s.z - z) > 7) return; w.hp -= 4; if (s.vic) skelThrow(s, i, 3, 5); s.st = 4; s.t = 0; s.fx = x; s.fz = z; if (w.hp <= 0) skelDie(i); });
+}
+function skelDamage(i, dmg, fx, fz, push) {      // every kind of hit ends up here: hurts, staggers and shoves it back
+  const s = Host.SK[i], w = Host.W.skel[i]; if (!s || !w || !w.on || w.dead) return; w.hp -= dmg; hostEv('*', { k: 'sfx', s: 'bonk' }); hostEv('*', { k: 'hitfx', i });
+  if (s.vic) skelThrow(s, i, 3, 5);
+  const dx = s.x - fx, dz = s.z - fz, d = Math.hypot(dx, dz) || 1, nx = s.x + dx / d * push, nz = s.z + dz / d * push; if (slopeAt(nx, nz).ang < .72 && getH(nx, nz) > .2) { s.x = nx; s.z = nz; s.y = getH(nx, nz); }
+  s.st = 3; s.t = 0; s.stunT = dmg > 1 ? .8 : .45; s.cd = Math.max(s.cd, dmg > 1 ? 1.2 : .6); Host.dirty = true; if (w.hp <= 0) skelDie(i);
 }
 function skelDie(i) {
   const W = Host.W, s = Host.SK[i]; W.skel[i].dead = 1; hostToast('t_skel_dead'); hostEv('*', { k: 'sfx', s: 'win' });

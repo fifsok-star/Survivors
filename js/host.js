@@ -15,7 +15,7 @@ function pubW(W) { return Object.assign({}, W, { totems: Object.assign({}, W.tot
 function hostBegin() {
   hostLoop();
   genWorld(((Math.random() * 2147483000) | 0) + 2);            // a brand new island every game
-  Host.W = newWorld(Host.roster.size); Host.started = true; Host.dirty = false; skelHostInit();
+  Host.W = newWorld(Host.roster.size); Host.started = true; Host.dirty = false; skelHostInit(); gearHostInit();
   const m = { t: 'start', W: Host.W, idx: 0 }; let i = 0;
   for (const id of Host.roster.keys()) { m.idx = i++; if (id === Net.id) onStart(JSON.parse(JSON.stringify(m))); else Net.send(id, { t: 'start', W: pubW(Host.W), idx: m.idx }); }
   hostLobby();
@@ -31,7 +31,7 @@ function hostMsg(from, m) {
   else if (m.t === 'p') { if (Host.roster.has(from)) { m.s.i = from; Host.S.set(from, m.s); } }
   else if (m.t === 'a') hostAct(from, m);
 }
-function hostLeave(id) { const p = Host.roster.get(id); Host.roster.delete(id); Host.S.delete(id); if (Host.W) { for (const g of Host.W.logs) g.car = g.car.filter(c => c !== id); Host.dirty = true; if (p) hostToast('t_left', [p.n]); } hostLobby(); }
+function hostLeave(id) { const p = Host.roster.get(id); Host.roster.delete(id); Host.S.delete(id); Host.tow = (Host.tow || []).filter(q => q[0] !== id && q[1] !== id); if (Host.W) { for (const g of Host.W.logs) g.car = g.car.filter(c => c !== id); Host.dirty = true; if (p) hostToast('t_left', [p.n]); } hostLobby(); }
 function restPos(x, z) {                        // where a dropped thing comes to rest (slides down steep ground)
   for (let i = 0; i < 260; i++) { const s = slopeAt(x, z); if (s.ang < .62) break; x -= s.gx * .6; z -= s.gz * .6; }
   return { x, z, y: getH(x, z) };
@@ -39,6 +39,7 @@ function restPos(x, z) {                        // where a dropped thing comes t
 function spawnItem(t, x, z, fromY) { const W = Host.W, p = restPos(x, z); let id = 1; for (const it of W.items) id = Math.max(id, it.id + 1); W.items.push({ id, t, x: p.x, z: p.z, y: p.y, fy: fromY }); Host.dirty = true; }
 function hostAct(pid, a) {
   const W = Host.W; if (!W) return; const st = Host.S.get(pid) || {};
+  if (gearHostAct(pid, a, st)) return;
   switch (a.k) {
     case 'pick': { const i = W.items.findIndex(it => it.id === a.id); if (i < 0) return; const it = W.items[i]; W.items.splice(i, 1); hostEv(pid, { k: 'got', it: it.t }); break; }
     case 'drop': spawnItem(a.it, a.x, a.z, a.y); break;
@@ -120,7 +121,7 @@ function hostTick(dt) {
       if (Math.abs(cx - g.x) + Math.abs(cz - g.z) > .02) { g.x = cx; g.z = cz; if (cs.length > 1) g.ry = Math.atan2(cs[1].z - cs[0].z, -(cs[1].x - cs[0].x)); else g.ry = -cs[0].r; Host.dirty = true; }
     }
   }
-  skelHostTick(dt, P);
+  skelHostTick(dt, P); gearHostTick(dt, P);
   // sawing the fallen tree
   if (!W.saw.done) {
     const sw = P.filter(s => (s.f & 1) && dist2(s.x, s.z, L.tree.x, L.tree.z) < 9);
@@ -132,6 +133,6 @@ function hostTick(dt) {
   if (W.radio.t && !W.won && W.time - W.radio.t > 36) { W.won = 1; Host.dirty = true; }
   if (W.flares.length && W.time - W.flares[0].t > 45) { W.flares.shift(); Host.dirty = true; }
   Host.acc += dt; Host.accP += dt;
-  if (Host.accP > .075) { Host.accP = 0; const m = { t: 'ps', l: P, tm: W.time, sk: skelStates() }; Net.all(m); onStates(m); }
+  if (Host.accP > .075) { Host.accP = 0; const m = { t: 'ps', l: P, tm: W.time, sk: skelStates(), tw: Host.tow }; Net.all(m); onStates(m); }
   if (Host.dirty && Host.acc > .09) { Host.acc = 0; Host.dirty = false; W.rev++; Net.all({ t: 'W', W: pubW(W) }); onWorld(W); }
 }
