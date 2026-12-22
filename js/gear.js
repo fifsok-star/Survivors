@@ -3,7 +3,7 @@
 Object.assign(ITEMS, { hook: { ic: '🪝' }, axe: { ic: '🪓', w: 2 }, chalk: { ic: '🧂' }, chute: { ic: '🪂' }, spear: { ic: '🔱', w: 3, reach: 4.3 }, sling: { ic: '🎯' }, bomb: { ic: '💣' }, torch: { ic: '🔥', w: 2 } });
 ITEMS.shovel.w = 2;
 const WEAPON_ANIM = { shovel: 'swing', axe: 'swing', torch: 'swing', spear: 'thrust' };
-const TOW_LEN = 34, HOOK_RANGE = 24, HOOK_USES = 6;
+const TOW_LEN = 44, HOOK_RANGE = 24, HOOK_USES = 6;
 let TOW = [];                                    // [[puller, pulled], ...] from the host
 const towOf = id => { const t = TOW.find(q => q[1] === id); return t ? t[0] : null; }, towBy = id => { const t = TOW.find(q => q[0] === id); return t ? t[1] : null; };
 const who = id => id === ME.id ? ME : OTH.get(id);
@@ -27,7 +27,7 @@ function gearModels(grp, cyl, sph, cone, rock) {
   grp('canopy', seg);
 }
 // how a thing sits in the hand (group = forearm: the hand is at y -.3)
-function poseHeld(m, t) { m.position.set(0, -.3, .09); m.rotation.set(1.57, 0, 0); if (t === 'saw') m.rotation.set(0, 0, 1.57); else if (t === 'shovel') m.rotation.set(3.14, 0, 0); else if (t === 'spear') { m.rotation.set(1.45, 0, 0); m.position.set(0, -.32, .02); } else if (t === 'axe' || t === 'torch') { m.rotation.set(1.35, t === 'axe' ? -1.57 : 0, 0); m.position.set(0, -.33, .04); } else if (t === 'bomb' || t === 'chalk') { m.rotation.set(1.57, 0, 0); m.position.set(0, -.36, .1); } }
+function poseHeld(m, t) { m.position.set(0, -.29, .03); m.rotation.set(1.57, 0, 0); if (t === 'saw') m.rotation.set(0, 0, 1.57); else if (t === 'shovel') m.rotation.set(3.14, 0, 0); else if (t === 'spear') { m.rotation.set(1.45, 0, 0); m.position.set(0, -.32, .02); } else if (t === 'axe' || t === 'torch') { m.rotation.set(1.35, t === 'axe' ? -1.57 : 0, 0); m.position.set(0, -.33, .04); } else if (t === 'bomb' || t === 'chalk') { m.rotation.set(1.57, 0, 0); m.position.set(0, -.33, .07); } }
 
 // ---------------------------------------------------------------- ropes on screen
 const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rc = new THREE.Vector3(), _rm = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rs = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0);

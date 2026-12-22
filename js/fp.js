@@ -5,19 +5,15 @@
 const VM = { g: null, feet: null, ci: -1, hand: {}, foot: {}, last: '', auto: 0, bob: 0, held: '', heldM: null };
 const FP = () => SET.view !== 1;                // 0 = first person (default), 1 = third person
 
-function vmPart(ci, name) {                     // clone one jointed part of the chosen survivor (sleeve + hand, or shin + shoe)
-  const src = GFX.models['char' + ci]; let p = null; src.traverse(o => { if (o.name === 'c' + ci + '_' + name) p = o; });
-  const c = p.clone(true); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0);
-  const g = new THREE.Group(); g.add(c); c.traverse(m => { if (m.isMesh) { m.material = toon(m.material.color); m.castShadow = false; } }); return g;
-}
+function vmPart(ci, name) { const g = new THREE.Group(); g.add(new THREE.Mesh(charData(ci).vm[name], charMat)); return g; }   // own hand (sleeve + fingers) or foot
 function buildViewmodel(ci) {
   if (VM.g) { camera.remove(VM.g); scene.remove(VM.feet); }
   if (!camera.parent) scene.add(camera);
   VM.ci = ci; VM.g = new THREE.Group(); camera.add(VM.g); VM.feet = new THREE.Group(); scene.add(VM.feet);
   for (const s of ['L', 'R']) {
-    const h = vmPart(ci, 'fore' + s); h.scale.setScalar(.8); VM.g.add(h);
+    const h = vmPart(ci, 'vh' + s); h.scale.setScalar(.95); VM.g.add(h);
     VM.hand[s] = { m: h, reach: 0, grip: null, from: new THREE.Vector3(), pos: new THREE.Vector3() };
-    const f = vmPart(ci, 'shin' + s); VM.feet.add(f); VM.foot[s] = { m: f, lift: 0 };
+    const f = vmPart(ci, 'vf' + s); VM.feet.add(f); VM.foot[s] = { m: f, lift: 0 };
   }
   VM.held = ''; VM.heldM = null;
 }

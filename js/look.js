@@ -58,7 +58,7 @@ function terrainMaterial() {
   };
   m.customProgramCacheKey = () => 'terrain3'; return m;
 }
-const CLOUD_FS = `uniform vec3 uTop; uniform vec3 uBot; uniform vec3 uSunC; uniform vec3 uSun; varying vec3 vN; varying vec3 vP; void main(){ vec3 n=normalize(vN); float t=smoothstep(-.7,.75,n.y); vec3 c=mix(uBot,uTop,t); c+=uSunC*pow(max(dot(n,normalize(uSun)),0.),2.)*.16; float e=abs(dot(normalize(vP-cameraPosition),n)); gl_FragColor=vec4(mix(uTop,c,smoothstep(0.,.35,e)),1.); }`;
+const CLOUD_FS = `uniform vec3 uTop; uniform vec3 uBot; uniform vec3 uSunC; uniform vec3 uSun; varying vec3 vN; varying vec3 vP; void main(){ vec3 n=normalize(vN); float t=smoothstep(-.7,.75,n.y); vec3 c=mix(mix(uTop,uBot,.55),uTop,t); c+=uSunC*pow(max(dot(n,normalize(uSun)),0.),2.)*.16; float e=abs(dot(normalize(vP-cameraPosition),n)); gl_FragColor=vec4(c,1.); }`;
 function cloudMaterial() { return new THREE.ShaderMaterial({ fog: false, uniforms: { uTop: { value: new THREE.Color(0xffffff) }, uBot: { value: new THREE.Color(0xb9cfe6) }, uSunC: { value: new THREE.Color() }, uSun: LOOK.uSun }, vertexShader: 'varying vec3 vN; varying vec3 vP; void main(){ vN=normalize(mat3(modelMatrix)*(normal/vec3(1.))); vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: CLOUD_FS }); }
 
 // ---------------------------------------------------------------- post: bloom, sun rays, grading

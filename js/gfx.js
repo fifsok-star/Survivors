@@ -46,8 +46,9 @@ function toon(color, side) {
 let vcMat, vcMat2, vcTree, vcGrass;
 function loadModels(url, onProgress) {
   return new Promise((res, rej) => {
-    new THREE.GLTFLoader().load(url, g => {
+    new THREE.GLTFLoader().load(url, async g => {
       g.scene.children.slice().forEach(c => { GFX.models[c.name] = c; });
+      try { await new Promise((ok, no) => new THREE.GLTFLoader().load('assets/chars.glb', q => { q.scene.children.slice().forEach(c => { GFX.models[c.name] = c; }); ok(); }, null, no)); } catch (e) { rej(e); return; }
       const vm = side => new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradMap, side: side || THREE.FrontSide });
       vcMat = stylize(vm()); vcMat2 = stylize(vm(THREE.DoubleSide)); vcTree = stylize(vm(), .0035); vcGrass = stylize(vm(THREE.DoubleSide), .32);
       res();
@@ -326,12 +327,32 @@ function beacon(color) {
 }
 
 // ---------------------------------------------------------------- characters
+// ---- survivors: one smooth skinned body (vertex colours, bone weights packed in the UV layers by the Blender script)
+const CHB = {}, CBONES = ['hips', 'torso', 'head', 'armL', 'armR', 'foreL', 'foreR', 'legL', 'legR', 'shinL', 'shinR', 'eyes', 'mouth'], A_POSE = 52 * Math.PI / 180;
+let charMat = null, charMatS = null;
+function charMats() { if (!charMat) { const mk = sk => stylize(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradMap, skinning: sk, color: 0xc2c2c2 })); charMat = mk(false); charMatS = mk(true); } }
+function mergeParts(src, skin) {                 // all material parts of one object -> a single geometry
+  const P = [], N = [], C = [], SI = [], SW = [], I = []; let base = 0;
+  src.traverse(m => { if (!m.isMesh) return; const a = m.geometry.attributes, c = m.material.color, n = a.position.count, B = skin ? [a.uv, a.uv2, a.texcoord_2 || a.uv3] : null;
+    for (let i = 0; i < n; i++) { P.push(a.position.getX(i), a.position.getY(i), a.position.getZ(i)); N.push(a.normal.getX(i), a.normal.getY(i), a.normal.getZ(i)); C.push(c.r, c.g, c.b); if (skin) { for (const q of B) { SI.push(Math.round(q.getX(i))); SW.push(1 - q.getY(i)); } SI.push(0); SW.push(0); } }
+    const ix = m.geometry.index; for (let i = 0; i < ix.count; i++) I.push(ix.getX(i) + base); base += n; });
+  const g = new THREE.BufferGeometry(), F = (k, v, n) => g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); F('position', P, 3); F('normal', N, 3); F('color', C, 3); g.setIndex(I);
+  if (skin) { g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4)); F('skinWeight', SW, 4); }
+  g.computeBoundingSphere(); return g;
+}
+function charData(ci) {
+  if (CHB[ci]) return CHB[ci]; charMats(); const src = GFX.models['char' + ci], pre = 'c' + ci + '_', find = n => { let r = null; src.traverse(o => { if (o.name === pre + n) r = o; }); return r; };
+  const D = CHB[ci] = { geo: mergeParts(find('body'), true), vm: {}, joints: [], inv: [] }; D.geo.boundingSphere.radius *= 1.35;
+  for (const n of ['vhL', 'vhR', 'vfL', 'vfR']) D.vm[n] = mergeParts(find(n), false);
+  const root = new THREE.Group(), B = {}; for (const n of CBONES) { const o = find(n), par = o.parent.name.startsWith(pre) ? o.parent.name.slice(pre.length) : null, b = new THREE.Bone(); b.position.copy(o.position); (par ? B[par] : root).add(b); B[n] = b; D.joints.push([n, par, o.position.clone()]); }
+  B.armL.rotation.z = -A_POSE; B.armR.rotation.z = A_POSE; root.updateMatrixWorld(true); D.inv = CBONES.map(n => new THREE.Matrix4().copy(B[n].matrixWorld).invert()); return D;
+}
 function makeChar(ci, name) {
-  const o = rig('char' + ci); const g = new THREE.Group(); g.add(o);
-  const P = o.userData.parts, pre = 'c' + ci + '_', p = {};
-  for (const k of ['hips', 'torso', 'head', 'armL', 'armR', 'foreL', 'foreR', 'legL', 'legR', 'shinL', 'shinR']) p[k] = P[pre + k];
-  g.userData = { p, body: o, hipY: p.hips.position.y, ph: Math.random() * 6, held: null, heldType: '', lab: null };
-  if (name) { const s = labelSprite(name); s.position.y = 2.2; g.add(s); g.userData.lab = s; }
+  const D = charData(ci), g = new THREE.Group(), o = new THREE.Group(), p = {}; g.add(o);
+  for (const [n, par, pos] of D.joints) { const b = new THREE.Bone(); b.position.copy(pos); (par ? p[par] : o).add(b); p[n] = b; }
+  const m = new THREE.SkinnedMesh(D.geo, charMatS); m.castShadow = true; o.add(m); m.bind(new THREE.Skeleton(CBONES.map(n => p[n]), D.inv), new THREE.Matrix4());
+  g.userData = { p, body: o, hipY: p.hips.position.y, ph: Math.random() * 6, held: null, heldType: '', lab: null, blink: Math.random() * 4 };
+  if (name) { const s = labelSprite(name); s.position.y = 2.25; g.add(s); g.userData.lab = s; }
   return g;
 }
 function setHeld(g, type) {

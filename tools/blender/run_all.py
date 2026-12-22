@@ -5,7 +5,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 ns = {}
 exec(open(os.path.join(HERE, 'helpers.py'), encoding='utf-8').read(), ns)
 ns['wipe']()
-exec(open(os.path.join(HERE, 'build_characters.py'), encoding='utf-8').read(), ns)
+# the survivors have their own file: run_characters.py -> assets/chars.glb
 exec(open(os.path.join(HERE, 'build_props.py'), encoding='utf-8').read(), ns)
 exec(open(os.path.join(HERE, 'build_skel_plane.py'), encoding='utf-8').read(), ns)
 STATS = ns['stats']()

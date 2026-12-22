@@ -1,7 +1,7 @@
 // Survivors - body animation. Legs and arms are solved with two-bone IK: feet plant on the ground and don't skate,
 // on rock and tree trunks every hand and foot holds one spot until it reaches for the next one.
 'use strict';
-const ARM = [.23, .33], LEG = [.2, .245];
+const ARM = [.23, .33], LEG = [.25, .27];
 const _ia = new THREE.Vector3(), _ib = new THREE.Vector3(), _ic = new THREE.Vector3(), _ie = new THREE.Vector3(), _ip = new THREE.Vector3(), _iq = new THREE.Quaternion(), _ir = new THREE.Quaternion(), _im = new THREE.Matrix4(), _iu = new THREE.Euler(), _it = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0);
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 function poseQ(o, x, y, z, k) { _iu.set(x, y || 0, z || 0); o.quaternion.slerp(_iq.setFromEuler(_iu), k); }
@@ -29,6 +29,13 @@ function trunkNear(x, z, y, max) {
 // ---- main entry. st: idle walk run climb tree air glide slide carry saw ko swim sit pull haul punch swing thrust throw wave cheer point dance
 const _hw = new THREE.Vector3(), _hp = new THREE.Vector3(), _hn = new THREE.Vector3(), _tc = {};
 const LIMB = ['armL', 'armR', 'legL', 'legR'];
+function animFace(g, st, dt, A, tired) {         // blinking, squinting with effort, an open mouth when it matters
+  const u = g.userData, p = u.p; if (!p.eyes) return; u.blink = (u.blink || 3) - dt; if (u.blink < -.13) u.blink = 1.6 + Math.random() * 3.6;
+  let e = 1, m = .2, w = 1; if (st === 'ko') { e = .1; m = .55; } else if (tired) { e = .62; m = .8 + Math.sin(GFX.t * 9) * .25; w = .8; }
+  else if (['run', 'haul', 'saw', 'pull'].includes(st)) { m = .62 + Math.sin(GFX.t * 7) * .12; if (st !== 'run') e = .72; } else if (st === 'climb' || st === 'tree') { e = .9; m = .5; }
+  else if (st === 'air' && A.vy < -7) { e = 1.18; m = 1.55; w = .85; } else if (st === 'slide') { e = 1.15; m = 1.4; w = .9; } else if (st === 'cheer' || st === 'dance' || st === 'wave') { m = 1.25; e = st === 'cheer' ? .45 : 1; w = 1.08; } else if (st === 'glide') m = 1.1; else if (['punch', 'swing', 'thrust', 'throw'].includes(st)) { e = .7; m = 1; }
+  if (u.blink < 0 && st !== 'ko') e = .08; const kb = damp(u.blink < .05 ? 40 : 16, dt); p.eyes.scale.y += (e - p.eyes.scale.y) * kb; p.mouth.scale.y += (m - p.mouth.scale.y) * damp(14, dt); p.mouth.scale.x += (w - p.mouth.scale.x) * damp(10, dt);
+}
 function animChar(g, st, dt, speed, moving) {
   const u = g.userData, p = u.p, G = g.position; dt = Math.max(dt, 1e-4);
   if (!u.an) u.an = { x: G.x, y: G.y, z: G.z, ry: g.rotation.y, spd: 0, vy: 0, fwd: 0, turn: 0, land: 0, lv: 0, t: 0, st: '', idle: 0, hold: {}, lean: 0, w: 0, sq: 0 };
@@ -39,7 +46,7 @@ function animChar(g, st, dt, speed, moving) {
   const airy = st === 'air' || st === 'glide' || st === 'slide'; if (!airy && (A.prev === 'air' || A.prev === 'glide') && A.t <= dt * 1.5) A.lv = clamp(-vy0 / 9, .25, 1.5) * 5.5;
   A.lv += (-A.land * 160 - A.lv * 15) * dt; A.land = clamp(A.land + A.lv * dt, -.12, 1);              // landing: a damped spring squashes the body
   const k = damp(15, dt), walk = st === 'walk' || st === 'run' || st === 'carry', ground = walk || ['idle', 'saw', 'pull', 'haul', 'punch', 'swing', 'thrust', 'throw', 'wave', 'cheer', 'point', 'dance'].includes(st);
-  const tired = u.tired ? 1 : 0, cs = Math.cos(g.rotation.y), sn = Math.sin(g.rotation.y); u.ph += dt * (walk ? clamp(A.spd * 3.1, 4, 21) : st === 'swim' ? 5.5 : st === 'haul' ? 5 : st === 'saw' ? 8 : 1.6 + tired);
+  animFace(g, st, dt, A, u.tired); const tired = u.tired ? 1 : 0, cs = Math.cos(g.rotation.y), sn = Math.sin(g.rotation.y); u.ph += dt * (walk ? clamp(A.spd * 3.1, 4, 21) : st === 'swim' ? 5.5 : st === 'haul' ? 5 : st === 'saw' ? 8 : 1.6 + tired);
   const ph = u.ph, s = Math.sin(ph), c = Math.cos(ph), br = Math.sin(GFX.t * (1.7 + tired * 3) + u.ph * .02);
   let bx = 0, bz = 0, oy = 0, oz = 0, hy = u.hipY, hx = 0, hr = [0, 0, 0], tr = [.02 + br * .015, 0, 0], hd = [0, 0, 0], aL = [.04, 0, -.12], aR = [.04, 0, .12], fL = -.22, fR = -.22, LL = null, LR = null;
   const lk = u.look || [0, 0]; hd[1] = clamp(lk[0], -1.1, 1.1); hd[0] = clamp(lk[1], -.6, .6);
@@ -60,7 +67,7 @@ function animChar(g, st, dt, speed, moving) {
   else if (st === 'saw') { bx = .22; tr = [.28 + s * .1, s * .12, 0]; aL = [-1.15 + s * .35, 0, .12]; aR = [-1.15 + s * .35, 0, -.12]; fL = fR = -.75 - s * .5; hy -= .06; hx = 0; hd[0] -= .1; }
   else if (st === 'ko') { bx = -1.5; oy = .2; hd = [.1, .5, .15]; aL = [-.3, 0, -1.35]; aR = [-.6, 0, 1.1]; fL = -.3; fR = -.7; LL = [-.15, .3]; LR = [.05, .12]; tr = [br * .02, 0, 0]; }
   else if (st === 'swim') { bx = 1.22; bz = s * .22; oy = .1 + Math.sin(GFX.t * 2) * .04; aL = [-ph, 0, -.25]; aR = [-ph - Math.PI, 0, .25]; fL = -.35 - Math.max(0, s) * .5; fR = -.35 - Math.max(0, -s) * .5; const f = Math.sin(ph * 2.2) * .32; LL = [f, .25]; LR = [-f, .25]; hd = [-.75, -s * .25, 0]; }
-  else if (st === 'sit') { hy = u.hipY - .27; LL = [-1.5, 1.45]; LR = [-1.42, 1.2]; tr = [.14 + br * .02, 0, 0]; const warm = .5 + .5 * Math.sin(GFX.t * .4); aL = [-.75 - warm * .35, 0, -.05]; aR = [-.75 - warm * .35, 0, .05]; fL = fR = -.7 + warm * .35; hd[1] += Math.sin(GFX.t * .33 + u.hipY * 9) * .35; }
+  else if (st === 'sit') { hy = u.hipY - .37; LL = [-1.5, 1.45]; LR = [-1.42, 1.2]; tr = [.14 + br * .02, 0, 0]; const warm = .5 + .5 * Math.sin(GFX.t * .4); aL = [-.75 - warm * .35, 0, -.05]; aR = [-.75 - warm * .35, 0, .05]; fL = fR = -.7 + warm * .35; hd[1] += Math.sin(GFX.t * .33 + u.hipY * 9) * .35; }
   else if (st === 'pull') { bx = .3; tr[0] = .35; aL = [-1.7, 0, .05]; aR = [-1.7, 0, -.05]; fL = fR = -.25 - Math.abs(s) * .3; hy -= .1; }
   else if (st === 'haul') { bx = -.24 - s * .06; tr = [.12, s * .18, 0]; hy -= .1; hd[0] += .15; }                                         // hands are solved on the rope below
   else if (st === 'punch') { tr = [.12 + hit * .16, lerp(-.5 * wind, .65, hit) * (1 - rec), 0]; aR = [lerp(.7 * wind, -1.65, hit) * (1 - rec * .7), 0, .1]; fR = lerp(-1.9 * wind, -.08, hit); aL = [-.75, 0, .05]; fL = -1.75; hy -= .05; bx = .12 * hit; }
