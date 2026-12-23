@@ -48,7 +48,7 @@ function loadModels(url, onProgress) {
   return new Promise((res, rej) => {
     new THREE.GLTFLoader().load(url, async g => {
       g.scene.children.slice().forEach(c => { GFX.models[c.name] = c; });
-      try { await Promise.all(['chars', 'gear'].map(f => new Promise((ok, no) => new THREE.GLTFLoader().load('assets/' + f + '.glb', q => { q.scene.children.slice().forEach(c => { GFX.models[c.name] = c; }); ok(); }, null, no)))); } catch (e) { rej(e); return; }
+      try { await Promise.all(['chars', 'gear'].map(f => new Promise((ok, no) => new THREE.GLTFLoader().load('assets/' + f + '.glb?v=' + window.BV, q => { q.scene.children.slice().forEach(c => { GFX.models[c.name] = c; }); ok(); }, null, no)))); } catch (e) { rej(e); return; }
       const vm = side => new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradMap, side: side || THREE.FrontSide });
       vcMat = stylize(vm()); vcMat2 = stylize(vm(THREE.DoubleSide)); vcTree = stylize(vm(), .0035); vcGrass = stylize(vm(THREE.DoubleSide), .32);
       res();

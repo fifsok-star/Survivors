@@ -104,7 +104,7 @@ async function boot() {
   const bar = v => { $('loadFill').style.width = Math.round(v * 100) + '%'; }, tick = () => new Promise(r => setTimeout(r, 15));
   try {
     initRenderer($('game')); bar(.1);
-    await loadModels('assets/models.glb', p => bar(.1 + p * .4)); bar(.5); await tick();
+    await loadModels('assets/models.glb?v=' + window.BV, p => bar(.1 + p * .4)); bar(.5); await tick();
     buildSky(); bar(.6); await tick(); buildWorldScene(); bar(.92); await tick();
     for (let i = 0; i < 6; i++) ui.thumbs.push(charThumb(i));
     applyGfxSettings(); bindSettings(); bindInput(); charGrid($('charsMenu')); charGrid($('charsLobby')); drawInv();

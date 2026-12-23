@@ -16,4 +16,7 @@ for (let i = 0; i < raw.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) 
 const b64 = out.toString('base64');
 const loader = `/* Survivors */(()=>{const d=atob(${JSON.stringify(b64)}),n=d.length,u=new Uint8Array(n);let s=${salt};for(let i=0;i<n;i++){s=(Math.imul(s,1664525)+1013904223)>>>0;u[i]=d.charCodeAt(i)^(s>>>24);}new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text().then(t=>{(0,eval)(t);});})();\n`;
 fs.writeFileSync(path.join(ROOT, 'game.pak.js'), loader);
+// new version number in index.html whenever code or models changed
+const h = require('crypto').createHash('md5').update(src); for (const f of ['models', 'chars', 'gear']) h.update(fs.readFileSync(path.join(ROOT, 'assets', f + '.glb'))); const ver = h.digest('hex').slice(0, 8), ih = path.join(ROOT, 'index.html');
+fs.writeFileSync(ih, fs.readFileSync(ih, 'utf8').replace(/window\.BV = '[^']*'/, `window.BV = '${ver}'`));
 console.log('game.pak.js', (loader.length / 1024).toFixed(0) + ' kB from', (src.length / 1024).toFixed(0) + ' kB of source');
