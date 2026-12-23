@@ -68,25 +68,27 @@ function updateViewmodel(dt) {
       if (moving) { target.y += Math.sin(VM.bob + (s === 'L' ? 0 : Math.PI)) * .035; target.z += Math.cos(VM.bob + (s === 'L' ? 0 : Math.PI)) * .05; }
       else target.y += Math.sin(VM.bob) * .008;
       if (ME.anim === 'carry') { target.y += .45; target.z -= .05; }
-      let pit = 0, yaw = 0, fast = 0;
+      let pit = 0, yaw = 0, fast = 0, rol = 0;
       if (ME.punch > 0) {                        // wind up, strike, come back
         const q = 1 - ME.punch / .46, w = sstep(0, .34, q) * (1 - sstep(.36, .56, q)), h = sstep(.34, .56, q) * (1 - sstep(.72, 1, q)); fast = 1;
         if (s === 'R') { if (ME.atk === 'swing') { target.x += .12 * w - .5 * h; target.y += .52 * w + .02 * h; target.z += .12 * w - .22 * h; pit = 1.15 * w - .7 * h; yaw = -.5 * w + .9 * h; } else if (ME.atk === 'thrust') { target.x += .04 * w - .22 * h; target.y += .16 * w + .26 * h; target.z += .3 * w - .5 * h; pit = -.1 * h; } else if (ME.atk === 'throw') { target.y += .55 * w + .2 * h; target.z += .2 * w - .42 * h; target.x -= .15 * h; pit = 1.3 * w - .5 * h; } else { target.x += .06 * w - .28 * h; target.y += .1 * w + .3 * h; target.z += .2 * w - .36 * h; } }
         else { target.y += .1 * w; target.z += .06 * h; }
       }
       if (ME.anim === 'haul') { let t = GFX.t * .8 + (s === 'L' ? .5 : 0); t -= Math.floor(t); const r = t < .62 ? t / .62 : 1 - (t - .62) / .38; target.set(sg * .07, -.3 + (t > .62 ? .07 : 0), -.88 + r * .34); fast = 1; }
+      if (ME.zip && ME.zip.gun) { if (s === 'R') { target.set(.33, -.46, -.62); rol = -.3; const e = ME.zip; pit = clamp(Math.atan2(e.y - ME.y - 1.5, Math.hypot(e.x - ME.x, e.z - ME.z)) + CAM.pitch, -.1, .5); } else { target.set(-.36, -.52, -.62); pit = .5; rol = .75; } }
+      else if (ME.anim === 'hang') { const c = Math.sin(GFX.t * 8) * sg * (KEY.KeyW || KEY.KeyS ? .09 : 0); target.set(sg * .27, -.5 + sg * .04 + c, -.72); pit = .98; rol = -sg * .75; }
       if (ME.anim === 'glide') { target.set(sg * .36, .3, -.42); pit = 1.1; }
       if (ME.anim === 'wave' && s === 'R') { target.set(.34 + Math.sin(GFX.t * 9) * .1, .04, -.66); pit = 1; } if (ME.anim === 'cheer') { target.set(sg * .34, .06 + Math.abs(Math.sin(GFX.t * 7)) * .12, -.62); pit = 1; } if (ME.anim === 'point' && s === 'R') target.set(.14, -.12, -.85); if (ME.anim === 'dance') target.y += .2 + Math.sin(GFX.t * 8) * sg * .14;
       if (ME.anim === 'air' && !ME.glide) { target.y += .14 + Math.sin(GFX.t * 11 + sg) * .03; target.x += sg * .06; pit = .35; }
       if (ME.sawing && ME.anim === 'saw') { target.z += Math.sin(GFX.t * 18) * .12; target.x -= sg * .08; }
       if (ME.anim === 'pull') { target.y += .1; target.z -= .1; }
       const kk = fast ? Math.min(1, dt * 26) : k; m.position.lerp(target, kk);
-      m.rotation.x += (Math.PI / 2 - .3 + pit - (ME.anim === 'carry' ? .9 : 0) - m.rotation.x) * kk; m.rotation.y += (yaw - m.rotation.y) * kk; m.rotation.z += (sg * -.18 - m.rotation.z) * k;
+      m.rotation.x += (Math.PI / 2 - .3 + pit - (ME.anim === 'carry' ? .9 : 0) - m.rotation.x) * kk; m.rotation.y += (yaw - m.rotation.y) * kk; m.rotation.z += ((sg * -.18) + rol - m.rotation.z) * k;
     }
   }
   // item in the right hand
   const want = climb || ME.anim === 'carry' || ME.anim === 'swim' ? '' : (ME.quick[ME.sel] || '');
-  if (want !== VM.held) { const h = VM.hand.R.m; if (VM.heldM) h.remove(VM.heldM); VM.heldM = null; VM.held = want; if (want) { const def = ITEMS[want], it = new THREE.Mesh(baked('it_' + (def.model || want)), vcMat); poseHeld(it, want); if (want !== 'saw' && want !== 'shovel') { it.rotation.x = -1.85; it.position.set(0, -.33, want === 'spear' ? 0 : -.07); } h.add(it); VM.heldM = it; } }
+  if (want !== VM.held) { const h = VM.hand.R.m; if (VM.heldM) h.remove(VM.heldM); VM.heldM = null; VM.held = want; if (want) { const def = ITEMS[want], it = new THREE.Mesh(baked('it_' + (def.model || want)), vcMat); poseHeld(it, want); if (want === 'hook') { it.rotation.set(3.14, 0, 0); it.position.set(0, -.34, -.05); } if (want !== 'saw' && want !== 'shovel' && want !== 'hook') { it.rotation.x = -1.85; it.position.set(0, -.33, want === 'spear' ? 0 : -.07); } h.add(it); VM.heldM = it; } }
   if (VM.heldM && VM.held === 'spear') VM.heldM.rotation.x += ((ME.punch > 0 && ME.atk === 'thrust' ? -2.85 : -1.95) - VM.heldM.rotation.x) * Math.min(1, dt * 22);
   // feet: below you, facing where you walk; on a wall they push up one after the other
   const ry = ME.g ? ME.g.rotation.y : ME.ry; VM.feet.position.set(ME.x, ME.y, ME.z); VM.feet.rotation.y = ry;

@@ -43,12 +43,12 @@ function animChar(g, st, dt, speed, moving) {
   let dx = G.x - A.x, dy = G.y - A.y, dz = G.z - A.z; if (Math.hypot(dx, dy, dz) > 4) dx = dy = dz = 0;
   const kv = damp(12, dt), sp = Math.hypot(dx, dz) / dt; A.spd += (Math.min(sp, 12) - A.spd) * kv; const vy0 = A.vy; A.vy += (clamp(dy / dt, -40, 40) - A.vy) * damp(18, dt);
   let dr = g.rotation.y - A.ry; while (dr > Math.PI) dr -= 6.2832; while (dr < -Math.PI) dr += 6.2832; A.turn += (clamp(dr / dt, -8, 8) - A.turn) * damp(8, dt); A.x = G.x; A.y = G.y; A.z = G.z; A.ry = g.rotation.y;
-  const airy = st === 'air' || st === 'glide' || st === 'slide'; if (!airy && (A.prev === 'air' || A.prev === 'glide') && A.t <= dt * 1.5) A.lv = clamp(-vy0 / 9, .25, 1.5) * 5.5;
+  const airy = st === 'air' || st === 'glide' || st === 'slide' || st === 'hang'; if (!airy && (A.prev === 'air' || A.prev === 'glide') && A.t <= dt * 1.5) A.lv = clamp(-vy0 / 9, .25, 1.5) * 5.5;
   A.lv += (-A.land * 160 - A.lv * 15) * dt; A.land = clamp(A.land + A.lv * dt, -.12, 1);              // landing: a damped spring squashes the body
   const k = damp(15, dt), walk = st === 'walk' || st === 'run' || st === 'carry', ground = walk || ['idle', 'saw', 'pull', 'haul', 'punch', 'swing', 'thrust', 'throw', 'wave', 'cheer', 'point', 'dance'].includes(st);
   animFace(g, st, dt, A, u.tired); const tired = u.tired ? 1 : 0, cs = Math.cos(g.rotation.y), sn = Math.sin(g.rotation.y); u.ph += dt * (walk ? clamp(A.spd * 3.1, 4, 21) : st === 'swim' ? 5.5 : st === 'haul' ? 5 : st === 'saw' ? 8 : 1.6 + tired);
   const ph = u.ph, s = Math.sin(ph), c = Math.cos(ph), br = Math.sin(GFX.t * (1.7 + tired * 3) + u.ph * .02);
-  let bx = 0, bz = 0, oy = 0, oz = 0, hy = u.hipY, hx = 0, hr = [0, 0, 0], tr = [.02 + br * .015, 0, 0], hd = [0, 0, 0], aL = [.04, 0, -.12], aR = [.04, 0, .12], fL = -.22, fR = -.22, LL = null, LR = null;
+  let bx = 0, bz = 0, ox = 0, oy = 0, oz = 0, hy = u.hipY, hx = 0, hr = [0, 0, 0], tr = [.02 + br * .015, 0, 0], hd = [0, 0, 0], aL = [.04, 0, -.12], aR = [.04, 0, .12], fL = -.22, fR = -.22, LL = null, LR = null;
   const lk = u.look || [0, 0]; hd[1] = clamp(lk[0], -1.1, 1.1); hd[0] = clamp(lk[1], -.6, .6);
   const act = Math.min(1, A.t / .36), wind = sstep(0, .34, act), hit = sstep(.34, .62, act), rec = sstep(.7, 1, act);
   if (walk) {
@@ -62,6 +62,11 @@ function animChar(g, st, dt, speed, moving) {
     const f = sstep(-2, -11, A.vy), up = sstep(1, 6, A.vy), fl = Math.sin(GFX.t * 13), fc = Math.cos(GFX.t * 13);
     bx = .1 * up - .12 * f; aL = [lerp(-.9, -2.2, f) - up * .5 + fl * .55 * f, 0, -.75 - f * .5]; aR = [lerp(-.9, -2.2, f) - up * .5 - fl * .55 * f, 0, .75 + f * .5]; fL = fR = -.55;
     LL = [lerp(-1.15, -.35, f) + fc * .45 * f, lerp(1.35, .7, f)]; LR = [lerp(-.2, -.1, f) - fc * .45 * f, lerp(.95, .7, f)]; tr[0] = .12 - f * .2; hd[0] += f * .3;
+  } else if (st === 'hang') {                    // on a rope: body follows the rope, legs trail behind the swing
+    const an = u.anchor, t = GFX.t; if (an) { const ax = an[0] - G.x, ay = Math.max(.6, an[1] - G.y - 1.4), az = an[2] - G.z, f = ax * sn + az * cs, r = ax * cs - az * sn, m = .75; bx = clamp(Math.atan2(f, ay) * m, -.8, .8); bz = clamp(-Math.atan2(r, ay) * m, -.8, .8); oz = -Math.sin(bx) * 1.5; ox = Math.sin(bz) * 1.5; oy = 1.5 * (1 - Math.cos(bx) * Math.cos(bz)); }      // tilt around the hands, not the feet
+    A.hf = (A.hf || 0) + ((dx * sn + dz * cs) / dt - (A.hf || 0)) * damp(6, dt); const kick = clamp(A.hf * .1, -.6, .6), w = Math.sin(t * 2.3) * .08;
+    LL = [-.55 - kick + w, .85 + Math.abs(kick) * .5]; LR = [-.15 - kick - w, .5 + Math.abs(kick) * .4]; aL = [-2.95, 0, .12]; aR = [-2.95, 0, -.12]; fL = -.35; fR = -.2; hd[0] -= .2; tr[0] = .06;
+    if (moving && Math.abs(A.vy) > .6 && u.heldType !== 'hook') { const q = Math.sin(t * 8); aL[0] += q * .22; aR[0] -= q * .22; fL -= .5 + q * .4; fR -= .5 - q * .4; }
   } else if (st === 'glide') { const sw = Math.sin(GFX.t * 1.7) * .08; bz = clamp(-A.turn * .12, -.4, .4) + sw; bx = .22; aL = [-2.85, 0, -.3]; aR = [-2.85, 0, .3]; fL = fR = -.35; LL = [.25 + sw, .5]; LR = [.1 - sw, .35]; hd[0] += .15; }
   else if (st === 'slide') { bx = -.75; aL = [-2.4 + Math.sin(GFX.t * 15) * .4, 0, -.7]; aR = [-2.2 - Math.sin(GFX.t * 15) * .4, 0, .7]; fL = fR = -.6; LL = [-.8, .5]; LR = [-.4, .9]; hd[0] += .35; oy = .12; }
   else if (st === 'saw') { bx = .22; tr = [.28 + s * .1, s * .12, 0]; aL = [-1.15 + s * .35, 0, .12]; aR = [-1.15 + s * .35, 0, -.12]; fL = fR = -.75 - s * .5; hy -= .06; hx = 0; hd[0] -= .1; }
@@ -88,12 +93,16 @@ function animChar(g, st, dt, speed, moving) {
   if (u.held && u.heldType === 'spear') u.held.rotation.x += ((st === 'thrust' ? 2.9 : 1.45) - u.held.rotation.x) * damp(26, dt);
   if (st !== 'idle') A.idle = 0;
   hy -= Math.max(0, A.land) * .15; tr[0] += A.land * .35; bx += A.land * .12; const B = u.body, kb = damp(11, dt);
-  _iu.set(bx, 0, bz); B.quaternion.slerp(_iq.setFromEuler(_iu), kb); B.position.y += (oy - B.position.y) * damp(st === 'cheer' ? 40 : 14, dt); B.position.z += (oz - B.position.z) * kb; B.position.x += (0 - B.position.x) * kb;
+  _iu.set(bx, 0, bz); B.quaternion.slerp(_iq.setFromEuler(_iu), kb); B.position.y += (oy - B.position.y) * damp(st === 'cheer' ? 40 : 14, dt); B.position.z += (oz - B.position.z) * kb; B.position.x += (ox - B.position.x) * kb;
   p.hips.position.y += (hy - p.hips.position.y) * damp(22, dt); p.hips.position.x += (hx - p.hips.position.x) * k; const bs = 1 + br * .008; p.torso.scale.set(1, 1, bs);
   poseQ(p.hips, hr[0], hr[1], hr[2], k); poseQ(p.torso, tr[0], tr[1], tr[2], k); poseQ(p.head, hd[0], hd[1], hd[2], damp(9, dt));
   const ka = act < 1 && A.t < .4 && ['punch', 'swing', 'thrust', 'throw'].includes(st) ? damp(34, dt) : k;
   poseQ(p.armL, aL[0], aL[1], aL[2], ka); poseQ(p.armR, aR[0], aR[1], aR[2], ka); poseQ(p.foreL, fL, 0, 0, ka); poseQ(p.foreR, fR, 0, 0, ka);
-  if (LL) { poseQ(p.legL, LL[0], 0, -.05, k); poseQ(p.legR, LR[0], 0, .05, k); poseQ(p.shinL, LL[1], 0, 0, k); poseQ(p.shinR, LR[1], 0, 0, k); return; }
+  if (LL) { poseQ(p.legL, LL[0], 0, -.05, k); poseQ(p.legR, LR[0], 0, .05, k); poseQ(p.shinL, LL[1], 0, 0, k); poseQ(p.shinR, LR[1], 0, 0, k); if (st !== 'hang') return; }
+  if (st === 'hang' && u.anchor) {               // both hands really close on the rope
+    g.updateMatrixWorld(true); _it.set(G.x + sn * .2, G.y + 1.53, G.z + cs * .2); _hn.set(u.anchor[0], u.anchor[1], u.anchor[2]).sub(_it).normalize(); const gun = u.heldType === 'hook', q = moving && Math.abs(A.vy) > .5 && !gun ? Math.sin(GFX.t * 8) * .07 : 0;
+    for (let i = 0; i < 2; i++) { _hw.copy(_it).addScaledVector(_hn, gun ? -.06 : (i ? -.09 : .05) + (i ? q : -q)); _hp.set(cs * (i ? .9 : -.9), -.5, -sn * (i ? .9 : -.9)); ik2(i ? p.armR : p.armL, i ? p.foreR : p.foreL, ARM, _hw, -1, _hp, damp(24, dt)); }
+  }
   if (!ground) return;
   // ---- feet on the ground
   g.updateMatrixWorld(true); _hp.set(sn, .15, cs);
