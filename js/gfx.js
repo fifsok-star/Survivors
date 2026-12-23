@@ -48,7 +48,7 @@ function loadModels(url, onProgress) {
   return new Promise((res, rej) => {
     new THREE.GLTFLoader().load(url, async g => {
       g.scene.children.slice().forEach(c => { GFX.models[c.name] = c; });
-      try { await new Promise((ok, no) => new THREE.GLTFLoader().load('assets/chars.glb', q => { q.scene.children.slice().forEach(c => { GFX.models[c.name] = c; }); ok(); }, null, no)); } catch (e) { rej(e); return; }
+      try { await Promise.all(['chars', 'gear'].map(f => new Promise((ok, no) => new THREE.GLTFLoader().load('assets/' + f + '.glb', q => { q.scene.children.slice().forEach(c => { GFX.models[c.name] = c; }); ok(); }, null, no)))); } catch (e) { rej(e); return; }
       const vm = side => new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradMap, side: side || THREE.FrontSide });
       vcMat = stylize(vm()); vcMat2 = stylize(vm(THREE.DoubleSide)); vcTree = stylize(vm(), .0035); vcGrass = stylize(vm(THREE.DoubleSide), .32);
       res();
@@ -485,9 +485,9 @@ function updateHazards(dt, z, tWorld) {
 }
 // ---------------------------------------------------------------- models made in code for the upper biomes, suitcases and the thermos
 function procModels() {
-  if (GFX.models.cactus) return;
+  if (GFX.procDone) return; GFX.procDone = 1;
   const col = h => new THREE.Color(h).convertSRGBToLinear(), mats = {}, M = h => mats[h] || (mats[h] = new THREE.MeshStandardMaterial({ color: col(h) }));
-  const grp = (name, parts) => { const g = new THREE.Group(); g.name = name; for (const [geo, hex, x, y, z, rx, ry, rz, sx, sy, sz] of parts) { const m = new THREE.Mesh(geo, M(hex)); m.position.set(x || 0, y || 0, z || 0); m.rotation.set(rx || 0, ry || 0, rz || 0); if (sx) m.scale.set(sx, sy || sx, sz || sx); g.add(m); } GFX.models[name] = g; return g; };
+  const grp = (name, parts) => { if (GFX.models[name]) return GFX.models[name]; const g = new THREE.Group(); g.name = name; for (const [geo, hex, x, y, z, rx, ry, rz, sx, sy, sz] of parts) { const m = new THREE.Mesh(geo, M(hex)); m.position.set(x || 0, y || 0, z || 0); m.rotation.set(rx || 0, ry || 0, rz || 0); if (sx) m.scale.set(sx, sy || sx, sz || sx); g.add(m); } GFX.models[name] = g; return g; };
   const cyl = (r1, r2, h, n) => new THREE.CylinderGeometry(r1, r2, h, n || 8), sph = (r, a, b) => new THREE.SphereGeometry(r, a || 10, b || 7), cone = (r, h, n) => new THREE.ConeGeometry(r, h, n || 8);
   const rock = (r, seed, det) => { const g = new THREE.IcosahedronGeometry(r, det || 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + (hash2(Math.round(p.getX(i) * 97), Math.round(p.getY(i) * 89) + Math.round(p.getZ(i) * 83) * 131, seed) - .5) * .34; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } g.computeVertexNormals(); return g; };
   const G = '#4f9a4a', G2 = '#3d7f3a';

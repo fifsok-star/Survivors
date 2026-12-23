@@ -1,3 +1,4 @@
 
 # private links - injected into game.pak.js by tools/build.js, never committed
 secrets.local.json
+*.blend*
