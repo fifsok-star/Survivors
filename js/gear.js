@@ -28,7 +28,10 @@ function gearModels(grp, cyl, sph, cone, rock) {
   grp('canopy', seg);
 }
 // how a thing sits in the hand (group = forearm: the hand is at y -.3)
-function poseHeld(m, t) { m.position.set(0, -.29, .03); m.rotation.set(1.57, 0, 0); if (t === 'saw') m.rotation.set(0, 0, 1.57); else if (t === 'shovel') m.rotation.set(3.14, 0, 0); else if (t === 'spear') { m.rotation.set(1.45, 0, 0); m.position.set(0, -.32, .02); } else if (t === 'axe' || t === 'torch') { m.rotation.set(1.35, t === 'axe' ? -1.57 : 0, 0); m.position.set(0, -.33, .04); } else if (t === 'hook') { m.rotation.set(3.14, 3.14, 0); m.position.set(0, -.31, 0); } else if (t === 'bomb' || t === 'chalk') { m.rotation.set(1.57, 0, 0); m.position.set(0, -.33, .07); } }
+const LONG = new Set(['saw', 'shovel', 'spear', 'axe', 'torch', 'hook', 'sling']), _pb = new THREE.Vector3();
+// small things: shrunk to fit and held by their middle. rx = tilt in the hand, (y, z) = where the palm is
+function poseSmall(m, rx, y, z) { const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, k = Math.min(1, .3 / Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z)); m.scale.setScalar(k); m.rotation.set(rx, 0, 0); b.getCenter(_pb).multiplyScalar(-k).applyEuler(m.rotation); m.position.set(_pb.x, _pb.y + y, _pb.z + z); }
+function poseHeld(m, t) { if (!LONG.has(t)) return poseSmall(m, 1.57, -.33, .05); m.position.set(0, -.29, .03); m.rotation.set(1.57, 0, 0); if (t === 'saw') m.rotation.set(0, 0, 1.57); else if (t === 'shovel') m.rotation.set(3.14, 0, 0); else if (t === 'spear') { m.rotation.set(1.45, 0, 0); m.position.set(0, -.32, .02); } else if (t === 'axe' || t === 'torch') { m.rotation.set(1.35, t === 'axe' ? -1.57 : 0, 0); m.position.set(0, -.33, .04); } else if (t === 'hook') { m.rotation.set(3.14, 3.14, 0); m.position.set(0, -.31, 0); } else if (t === 'bomb' || t === 'chalk') { m.rotation.set(1.57, 0, 0); m.position.set(0, -.33, .07); } }
 
 // ---------------------------------------------------------------- ropes on screen
 const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rc = new THREE.Vector3(), _rm = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rs = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0);
@@ -56,7 +59,7 @@ function gearMove(dt) {
   const by = towOf(me.id), pu = by && OTH.get(by);
   if (pu && !me.zip) {                           // on a rope: hauled up, or held when I fall
     const dx = pu.x - me.x, dz = pu.z - me.z, d = Math.hypot(dx, dz), d3 = Math.hypot(d, pu.y - me.y);
-    if (towHauled() && d > 1.35) {
+    if (towHauled() && (d > 1.35 || (pu.y - me.y > 1.2 && d > .05))) {
       if (me.mode) me.mode = ''; const sl = slopeAt(me.x, me.z), ux = dx / d, uz = dz / d, along = Math.max(0, sl.gx * ux + sl.gz * uz) * Math.tan(Math.min(sl.ang, 1.45)), help = me.steep && !invOpen && KEY.KeyW ? 1.6 : 1, sp = 2.7 * help / Math.sqrt(1 + along * along), n = { x: me.x + ux * sp * dt, z: me.z + uz * sp * dt }, pz = me.z;
       constrain(pz, n); me.x = n.x; me.z = n.z; const g = groundAt(me.x, me.z); me.y = me.y > g + .4 ? Math.max(g, me.y - 5 * dt) : g; me.air = me.slide = false; me.vy = 0; me.moving = true; me.ry = Math.atan2(ux, uz); me.steep = sl.ang > .6; if (!me.ko) { me.anim = sl.ang > .6 ? 'climb' : 'walk'; me.sta = Math.min(maxSta(), me.sta + 4 * dt); } return true;
     }
@@ -156,7 +159,7 @@ function towTarget() {                           // the best teammate to throw t
   let b = null, bs = -1e9; const a = aimDir(); for (const { id, o } of teammates()) { const dx = o.x - ME.x, dy = o.y - ME.y, dz = o.z - ME.z, d = Math.hypot(dx, dy, dz); if (d > TOW_LEN - 1 || d < 1.5 || dy > 1.5) continue; if (!(dy < -1 || o.k || o.a === 'climb' || o.a === 'slide' || o.a === 'swim')) continue; const sc = (dx * a.x + dy * a.y + dz * a.z) / d * 8 - d * .2; if (sc > bs) { bs = sc; b = { id, o }; } } return b;
 }
 function planLine() {                            // from here down the steepest drop: points of a rope lying on the rock
-  const me = ME; let ba = null, bd = 2.4; for (let k = 0; k < 16; k++) { const a = k / 16 * 6.2832; for (const r of [2.5, 4]) { const drop = me.y - getH(me.x + Math.sin(a) * r, me.z + Math.cos(a) * r); if (drop > bd) { bd = drop; ba = a; } } } if (ba == null) return null;
+  const me = ME; let ba = null, bd = -99; for (let k = 0; k < 16; k++) { const a = k / 16 * 6.2832; for (const r of [2.5, 4]) { const drop = me.y - getH(me.x + Math.sin(a) * r, me.z + Math.cos(a) * r), sc = Math.min(drop, 6) + Math.cos(a - CAM.yaw) * 5; if (drop > 2.4 && sc > bd) { bd = sc; ba = a; } } } if (ba == null) return null;
   const P = [[me.x, getH(me.x, me.z), me.z]]; let x = me.x, z = me.z, y = P[0][1], len = 0, dx = Math.sin(ba), dz = Math.cos(ba), flat = 0;
   while (len < LINE_LEN && P.length < 90) { const s = slopeAt(x, z); if (s.ang > .5) { dx = lerp(dx, -s.gx, .5); dz = lerp(dz, -s.gz, .5); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; } const st = .55 * Math.max(.22, Math.cos(s.ang)); x += dx * st; z += dz * st; const h = getH(x, z); if (h > y + .15) break; len += Math.hypot(st, h - y); flat = y - h < .12 ? flat + 1 : 0; y = h; P.push([+x.toFixed(2), +h.toFixed(2), +z.toFixed(2)]); if (flat > 3 && P[0][1] - y > 3) break; }
   return P[0][1] - y > 2 ? P : null;
@@ -178,11 +181,6 @@ function useGear(t) {                            // true = handled
   }
   if (t === 'chalk') { me.chalk = 60; me.quick[me.sel] = null; drawInv(); sfx('ok'); toast(T('t_chalk')); dust(me.x, me.y + 1.1, me.z, 14, 0xffffff, { s: .16, sp: .8 }); return true; }
   if (t === 'chute') { hint('h_chute'); return true; }
-  if (t === 'sling' || t === 'bomb') {
-    if (me.punch > 0 || me.cd > 0 || me.ko) return true; if (t === 'bomb' && inPit(me.x, me.y, me.z) >= 0) { hint('h_pit'); return true; } if (me.sta < 5) { hint('t_tired'); return true; } me.sta -= t === 'bomb' ? 6 : 3; me.cd = t === 'bomb' ? .8 : .6; me.atk = 'throw'; me.punch = .4;
-    const o = eyePos().addScaledVector(aimDir(), .6), v = aimDir().multiplyScalar(t === 'bomb' ? 14 : 34); if (t === 'bomb') { v.y += 3; me.quick[me.sel] = null; drawInv(); }
-    sfx('whoosh'); act({ k: 'shoot', w: t, x: +o.x.toFixed(2), y: +o.y.toFixed(2), z: +o.z.toFixed(2), vx: +v.x.toFixed(2), vy: +v.y.toFixed(2), vz: +v.z.toFixed(2) }); return true;
-  }
   if (!t || ITEMS[t].w) { attack(t); return true; }
   return false;
 }
@@ -205,6 +203,7 @@ function onGearEv(e) {
   if (e.k === 'hitfx') { const v = SKV[e.i]; if (v) { v.flash = .18; dust(v.x, v.y + 1.8, v.z, 9, 0xfff6dc, { s: .15, sp: 2.6, up: 1.6, life: .45 }); if (Math.hypot(v.x - ME.x, v.z - ME.z) < 6) CAM.shake = Math.max(CAM.shake || 0, .25); } return true; }
   if (e.k === 'ping') { const g = pingSprite(e.ic, e.n); g.position.set(e.x, e.y, e.z); scene.add(g); PINGS.push({ g, t: 7 }); while (PINGS.length > 8) scene.remove(PINGS.shift().g); sfx('pick'); return true; }
   if (e.k === 'marks') { for (const i of e.l) if (!MARKS.some(m => m.i === i)) { const b = L.bags[i], g = pingSprite('🧳'); g.position.set(b.x, b.y, b.z); scene.add(g); MARKS.push({ i, g }); PINGS.push({ g, t: 150, bag: i }); } return true; }
+  if (e.k === 'heal') { if (ME.ko) { ME.ko = false; ME.sta = maxSta() * .5; } ME.inj = Math.max(0, ME.inj - 55); ME.poison = 0; ME.sta = Math.max(ME.sta, maxSta() * .5); sfx('ok'); toast(T('u_healed', [e.by]), 'ev'); dust(ME.x, ME.y + 1, ME.z, 8, 0x9dff8a, { s: .14, sp: .7, up: 1 }); return true; }
   if (e.k === 'towed') { sfx('rope'); if (e.on) toast(T('t_tow_me', [e.by]), 'ev'); return true; }
   return false;
 }
@@ -254,8 +253,9 @@ function gearHostAct(pid, a, st) {               // true = handled
     case 'unline': { const i = W.lines.findIndex(l => l.id === a.id); if (i < 0) return true; W.lines.splice(i, 1); hostEv(pid, { k: 'got', it: 'rope' }); Host.dirty = true; return true; }
     case 'fruit': if (W.picked[a.key] || !['coconut', 'banana'].includes(a.it)) return true; W.picked[a.key] = 1; hostEv(pid, { k: 'got', it: a.it }); Host.dirty = true; return true;
     case 'scout': { if (W.scouted[a.key]) return true; W.scouted[a.key] = 1; Host.dirty = true; const l = []; L.bags.forEach((b, i) => { if (!W.chests['bag' + i] && dist2(b.x, b.z, a.x, a.z) < 85) l.push(i); }); hostToast(l.length ? 't_scout' : 't_scout0', [name(pid), l.length]); if (l.length) hostEv('*', { k: 'marks', l }); return true; }
+    case 'heal': hostEv(a.to, { k: 'heal', by: name(pid) }); return true;
     case 'ping': hostEv('*', { k: 'ping', ic: String(a.ic).slice(0, 4), n: name(pid), x: +a.x, y: +a.y, z: +a.z }); return true;
-    case 'shoot': { const p = { id: ++Host.projId, w: a.w === 'bomb' ? 'bomb' : 'sling', x: +a.x, y: +a.y, z: +a.z, vx: +a.vx, vy: +a.vy, vz: +a.vz, t: 0 }; Host.proj.push(p); hostEv('*', Object.assign({ k: 'proj' }, p)); return true; }
+    case 'shoot': { const p = { id: ++Host.projId, w: a.w === 'bomb' ? 'bomb' : 'sling', x: +a.x, y: +a.y, z: +a.z, vx: +a.vx, vy: +a.vy, vz: +a.vz, q: +a.q || 0, t: 0 }; Host.proj.push(p); hostEv('*', Object.assign({ k: 'proj' }, p)); return true; }
   }
   return false;
 }
@@ -268,7 +268,7 @@ function gearHostTick(dt, P) {
       let hit = -1; const ground = projStep(p, dt / n); (Host.SK || []).forEach((k, j) => { const w = Host.W.skel[j]; if (w && w.on && !w.dead && Math.hypot(k.x - p.x, k.z - p.z) < .95 && p.y > k.y - .2 && p.y < k.y + 3.1) hit = j; });
       if (!ground && hit < 0) continue; gone = true;
       if (p.w === 'bomb') { hostEv('*', { k: 'boom', id: p.id, x: p.x, y: Math.max(p.y, getH(p.x, p.z)), z: p.z }); (Host.SK || []).forEach((k, j) => { const d = Math.hypot(k.x - p.x, k.z - p.z); if (d < 5.2 && Math.abs(k.y - p.y) < 5) skelDamage(j, d < 2.5 ? 6 : 4, p.x, p.z, 1.6); }); }
-      else { hostEv('*', { k: 'spark', id: p.id, x: p.x, y: p.y, z: p.z, hit: hit >= 0 ? 1 : 0 }); if (hit >= 0) skelDamage(hit, 1, p.x - p.vx, p.z - p.vz, .3); }
+      else { hostEv('*', { k: 'spark', id: p.id, x: p.x, y: p.y, z: p.z, hit: hit >= 0 ? 1 : 0 }); if (hit >= 0) skelDamage(hit, p.q > .85 ? 2 : 1, p.x - p.vx, p.z - p.vz, .3); }
     }
     if (gone) Host.proj.splice(i, 1);
   }

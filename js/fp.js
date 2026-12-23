@@ -48,10 +48,11 @@ function updateViewmodel(dt) {
   VM.bob += dt * (ME.anim === 'run' ? 11 : moving ? 7.5 : 1.5);
   // auto climbing (W/S) swaps hands by itself
   if (climb && moving && !VM.hand.L.reach && !VM.hand.R.reach) { VM.auto -= dt; if (VM.auto <= 0) { VM.auto = .32; const s = VM.last === 'L' ? 'R' : 'L'; VM.last = s; const H = VM.hand[s]; H.reach = .18; H.from.copy(H.m.position); H.grip = null; H.manual = false; } }
+  const doing = climb && USE && USE.kind === 'do' && ME.anim === 'climb';                  // one hand lets go of the wall to use something
   for (const s of ['L', 'R']) {
     const H = VM.hand[s], m = H.m, sg = s === 'L' ? -1 : 1;
     let target, rx;
-    if (climb) {
+    if (climb && !(doing && s === 'R')) {
       if (H.reach > 0) {                         // reaching up to a new hold
         H.reach -= dt; const t = 1 - Math.max(0, H.reach) / .2, up = clamp(.9 - CAM.pitch * 1.6, -1, 1);
         target = _fv.copy(HAND_WALL[s]); if (ME.anim === 'tree') { target.x *= .8; target.z += .17; } target.y += .32 * up * Math.sin(t * Math.PI * .5) + Math.sin(t * Math.PI) * .08; target.z -= .12 * t;
@@ -74,6 +75,17 @@ function updateViewmodel(dt) {
         if (s === 'R') { if (ME.atk === 'swing') { target.x += .12 * w - .5 * h; target.y += .52 * w + .02 * h; target.z += .12 * w - .22 * h; pit = 1.15 * w - .7 * h; yaw = -.5 * w + .9 * h; } else if (ME.atk === 'thrust') { target.x += .04 * w - .22 * h; target.y += .16 * w + .26 * h; target.z += .3 * w - .5 * h; pit = -.1 * h; } else if (ME.atk === 'throw') { target.y += .55 * w + .2 * h; target.z += .2 * w - .42 * h; target.x -= .15 * h; pit = 1.3 * w - .5 * h; } else { target.x += .06 * w - .28 * h; target.y += .1 * w + .3 * h; target.z += .2 * w - .36 * h; } }
         else { target.y += .1 * w; target.z += .06 * h; }
       }
+      if (USE && ME.punch <= 0) {
+        const u = USE, q = u.q, beat = Math.abs(Math.sin(GFX.t * 9.8)), R = s === 'R', P = u.kind === 'do' ? USE_POSE[u.t] : ''; if (P || u.kind === 'aim') fast = 1;
+        if (u.kind === 'aim' && u.t === 'sling') { if (R) { target.set(.1, -.42, -.78); pit = .95; rol = .12; } else { target.set(-.2 + q * .03, -.46 + q * .03, -.74 + q * .4); pit = .72; rol = .85; } }
+        else if (u.kind === 'aim') { if (R) { target.set(.4, -.42 + q * .05, -.62 + q * .1); pit = .95 + q * .3; rol = -.1; } else { target.set(-.26, -.4, -.7); pit = .35; } }
+        else if (P === 'eat') { if (R) { target.set(.2, -.52 + beat * .03 + sstep(0, .2, q) * .07, -.52); pit = 1.02 + beat * .06; rol = -.62; } }
+        else if (P === 'drink') { if (R) { target.set(.18, -.5 + sstep(0, .25, q) * .1, -.5); pit = 1.1 + q * .3; rol = -.55; } }
+        else if (P === 'heal') { const b = Math.sin(GFX.t * 9); target.set(sg * (.3 + b * sg * .03), -.5, -.62 + b * sg * .05); pit = .62; rol = -sg * .72; }
+        else if (P === 'hammer') { if (R) { target.set(.26, -.42 + beat * .14, -.6); pit = .7 + beat * .45; rol = -.4; } }
+        else if (P === 'flare') { if (R) { target.set(.28, -.22, -.6); pit = 1.2; } }
+      }
+      if (VM.kick > 0 && VM.held === 'sling') target.z -= VM.kick * .08;
       if (ME.anim === 'haul') { let t = GFX.t * .8 + (s === 'L' ? .5 : 0); t -= Math.floor(t); const r = t < .62 ? t / .62 : 1 - (t - .62) / .38; target.set(sg * .07, -.3 + (t > .62 ? .07 : 0), -.88 + r * .34); fast = 1; }
       if (ME.zip && ME.zip.gun) { if (s === 'R') { target.set(.33, -.46, -.62); rol = -.3; const e = ME.zip; pit = clamp(Math.atan2(e.y - ME.y - 1.5, Math.hypot(e.x - ME.x, e.z - ME.z)) + CAM.pitch, -.1, .5); } else { target.set(-.36, -.52, -.62); pit = .5; rol = .75; } }
       else if (ME.anim === 'hang') { const c = Math.sin(GFX.t * 8) * sg * (KEY.KeyW || KEY.KeyS ? .09 : 0); target.set(sg * .27, -.5 + sg * .04 + c, -.72); pit = .98; rol = -sg * .75; }
@@ -87,8 +99,8 @@ function updateViewmodel(dt) {
     }
   }
   // item in the right hand
-  const want = climb || ME.anim === 'carry' || ME.anim === 'swim' ? '' : (ME.quick[ME.sel] || '');
-  if (want !== VM.held) { const h = VM.hand.R.m; if (VM.heldM) h.remove(VM.heldM); VM.heldM = null; VM.held = want; if (want) { const def = ITEMS[want], it = new THREE.Mesh(baked('it_' + (def.model || want)), vcMat); poseHeld(it, want); if (want === 'hook') { it.rotation.set(3.14, 0, 0); it.position.set(0, -.34, -.05); } if (want !== 'saw' && want !== 'shovel' && want !== 'hook') { it.rotation.x = -1.85; it.position.set(0, -.33, want === 'spear' ? 0 : -.07); } h.add(it); VM.heldM = it; } }
+  const want = (climb && !doing) || ME.anim === 'carry' || ME.anim === 'swim' ? '' : (ME.quick[ME.sel] || '');
+  if (want !== VM.held) { const h = VM.hand.R.m; if (VM.heldM) h.remove(VM.heldM); VM.heldM = null; VM.held = want; if (want) { const def = ITEMS[want], it = new THREE.Mesh(baked(want === 'sling' ? 'sling_fork' : 'it_' + (def.model || want)), vcMat); poseHeld(it, want); if (want === 'hook') { it.rotation.set(3.14, 0, 0); it.position.set(0, -.34, -.05); } if (!LONG.has(want)) poseSmall(it, -1.85, -.34, -.075); else if (want !== 'saw' && want !== 'shovel' && want !== 'hook') { it.rotation.x = -1.85; it.position.set(0, -.33, want === 'spear' ? 0 : -.07); } h.add(it); VM.heldM = it; } }
   if (VM.heldM && VM.held === 'spear') VM.heldM.rotation.x += ((ME.punch > 0 && ME.atk === 'thrust' ? -2.85 : -1.95) - VM.heldM.rotation.x) * Math.min(1, dt * 22);
   // feet: below you, facing where you walk; on a wall they push up one after the other
   const ry = ME.g ? ME.g.rotation.y : ME.ry; VM.feet.position.set(ME.x, ME.y, ME.z); VM.feet.rotation.y = ry;

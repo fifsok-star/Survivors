@@ -41,6 +41,7 @@ function sfx(n) {
   else if (n === 'thunder') { if (!AC) return; const len = 1.6, b = AC.createBuffer(1, AC.sampleRate * len, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2); const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); f.type = 'lowpass'; f.frequency.value = 220; g.gain.value = .5; src.buffer = b; src.connect(f); f.connect(g); g.connect(master); src.start(); }
   else if (n === 'roar') { tone(110, .9, 'sawtooth', .12, 55); tone(160, .7, 'square', .05, 70, .05); }
   else if (n === 'bonk') { tone(240, .08, 'square', .12, 120); tone(1200, .05, 'triangle', .06, 600, .03); }
+  else if (n === 'stretch') { tone(120, .35, 'sawtooth', .035, 240); } else if (n === 'twang') { tone(420, .14, 'triangle', .22, 130); noise(.12, 2600, .14, 700); } else if (n === 'gulp') { tone(210, .09, 'sine', .22, 110); } else if (n === 'hammer') { tone(1250, .06, 'square', .09, 900); noise(.07, 3200, .16, 900); }
   else if (n === 'eat') { tone(400, .06, 'square', .06); tone(330, .06, 'square', .06, 0, .1); }
 }
 
@@ -50,7 +51,7 @@ let lastHint = {};
 function hint(key) { const n = performance.now(); if (lastHint[key] && n - lastHint[key] < 3500) return; lastHint[key] = n; toast(T(key), 'hint'); }
 function drawInv() {
   let h = '';
-  ME.quick.forEach((t, i) => { h += `<div class="slot q${i === ME.sel ? ' sel' : ''}${invSel === 'q' + i ? ' pick' : ''}" data-s="q${i}"><b>${i + 1}</b>${t ? ITEMS[t].ic : ''}<i>${t ? T('it_' + t) : ''}</i></div>`; });
+  ME.quick.forEach((t, i) => { h += `<div class="slot q${i === ME.sel ? ' sel' : ''}${invSel === 'q' + i ? ' pick' : ''}" data-s="q${i}"><b>${i + 1}</b>${t ? ITEMS[t].ic : ''}<u>${t ? slotBadge(t) : ''}</u><i>${t ? T('it_' + t) : ''}</i></div>`; });
   $('quick').innerHTML = h;
   h = ''; ME.pack.forEach((t, i) => { h += `<div class="slot${invSel === 'p' + i ? ' pick' : ''}" data-s="p${i}">${t ? ITEMS[t].ic : ''}<i>${t ? T('it_' + t) : ''}</i></div>`; });
   $('packslots').innerHTML = h;
@@ -289,7 +290,7 @@ function updateMe(dt) {
   me.lunge = 0;
   // walking
   const carry = WS && WS.logs.find(l => l.car.includes(me.id) && l.car.length >= l.need), holding = WS && WS.logs.some(l => l.car.includes(me.id));
-  const sprint = KEY.ShiftLeft && moving && me.sta > 1 && !holding && !swim;
+  const sprint = KEY.ShiftLeft && moving && me.sta > 1 && !holding && !swim && !useSlow();
   let sp = swim ? 2.1 : carry ? 2.5 : holding ? 0 : sprint ? 6.9 : 4.1; if (g0 < -.3 && !swim) sp *= .7; if (me.bio === B_SNOW) sp *= .85;
   if (moving) { n.x += wx * sp * dt; n.z += wz * sp * dt; me.ry = Math.atan2(wx, wz); }
   constrain(prevZ, n);
@@ -319,7 +320,7 @@ function updateMe(dt) {
   if (!moving) for (const c of L.camps) if (dist2(me.x, me.z, c.x, c.z) < 4.5 && Math.abs(me.y - c.y) < 3) { me.inj = Math.max(0, me.inj - dt * 2.2); me.sta = Math.min(maxSta(), me.sta + 6 * dt); me.sit = true; me.anim = 'sit'; }
 }
 function myState() { const h = ME.quick[ME.sel], ly = Math.atan2(Math.sin(CAM.yaw - ME.ry), Math.cos(CAM.yaw - ME.ry)); return { l: [+(Math.abs(ly) > 2 ? 0 : ly).toFixed(2), +CAM.pitch.toFixed(2)], zp: ME.zip ? [+ME.zip.x.toFixed(2), +ME.zip.y.toFixed(2), +ME.zip.z.toFixed(2), ME.zip.gun ? -1 : ME.zip.line || 0, ME.zip.gun ? 0 : +(ME.zip.max - ME.zip.len).toFixed(1)] : 0, i: ME.id, x: +ME.x.toFixed(2), y: +ME.y.toFixed(2), z: +ME.z.toFixed(2), r: +ME.ry.toFixed(2), a: myAnim(), m: ME.moving ? 1 : 0, s: Math.round(ME.sta), mx: Math.round(maxSta()), k: ME.ko ? 1 : 0, h: h || '', f: (ME.sawing ? 1 : 0) | (has('saw') ? 2 : 0) | (ME.hauling ? 4 : 0) }; }
-function myAnim() { if (ME.punch > 0) return ME.atk; if (ME.emote && ME.anim === 'idle') return ME.emote.a; return ME.anim; }
+function myAnim() { if (ME.punch > 0) return ME.atk; if (USE && !ME.steep && !ME.air && !ME.sit && !ME.mode) { if (USE.kind === 'aim') return USE.t === 'sling' ? 'draw' : 'cock'; if (USE.kind === 'do') return USE_POSE[USE.t]; } if (ME.emote && ME.anim === 'idle') return ME.emote.a; return ME.anim; }
 function onStates(m) {
   onSkelStates(m.sk); TOW = m.tw || [];
   if (WS && m.tm != null && !Net.isHost) WS.time = m.tm;
@@ -371,14 +372,14 @@ function findInteract() {
     else if (id.startsWith('bag')) C(d, { label: '🧳 ' + T('i_bag'), hold: 1, anim: 'saw', go: () => act({ k: 'chest', id }) });
     else C(d, { label: T('i_open'), go: () => act({ k: 'chest', id }) });
   }
-  L.digs.forEach((p, i) => { if (W.digs[i]) return; const d = D(p); if (d < 2.2) C(d, has('shovel') ? { label: T('i_dig'), hold: 2.6, anim: 'saw', go: () => act({ k: 'dig', i }) } : { label: T('i_need_shovel'), go: () => hint('i_need_shovel') }); });
+  L.digs.forEach((p, i) => { if (W.digs[i]) return; const d = D(p); if (d < 2.2) C(d, has('shovel') ? { label: T('i_dig'), tool: 'shovel', hold: 2.6, anim: 'saw', go: () => act({ k: 'dig', i }) } : { label: T('i_need_shovel'), go: () => hint('i_need_shovel') }); });
   { const d = D(L.lookout); if (d < 3.6 && Math.abs(me.y - L.lookout.y) < 2) C(d, { label: T('i_tree'), go: () => { me.mode = 'tree'; me.treeH = .3; } }); }
-  if (!W.saw.done) { const d = Math.abs(me.z - L.tree.z) + Math.max(0, Math.abs(me.x - L.tree.x) - 5); if (d < 3.2) { const any = has('saw') || teammates().some(t => (t.o.f & 2) && dist2(t.o.x, t.o.z, L.tree.x, L.tree.z) < 9); C(d, any ? { label: T('i_saw') + ' ' + Math.round(W.saw.p * 100) + '%  👥 ' + Math.min(2, 1 + teammates().filter(t => (t.o.f & 1) && dist2(t.o.x, t.o.z, L.tree.x, L.tree.z) < 9).length) + '/2', hold: 999, anim: 'saw', sawing: true, go: () => { } } : { label: T('i_need_saw'), go: () => hint('h_saw') }); } }
+  if (!W.saw.done) { const d = Math.abs(me.z - L.tree.z) + Math.max(0, Math.abs(me.x - L.tree.x) - 5); if (d < 3.2) { const any = has('saw') || teammates().some(t => (t.o.f & 2) && dist2(t.o.x, t.o.z, L.tree.x, L.tree.z) < 9); C(d, any ? { tool: 'saw', label: T('i_saw') + ' ' + Math.round(W.saw.p * 100) + '%  👥 ' + Math.min(2, 1 + teammates().filter(t => (t.o.f & 1) && dist2(t.o.x, t.o.z, L.tree.x, L.tree.z) < 9).length) + '/2', hold: 999, anim: 'saw', sawing: true, go: () => { } } : { label: T('i_need_saw'), go: () => hint('h_saw') }); } }
   L.bridges.forEach((b, i) => { const bs = W.bridges[i], d = dist2(me.x, me.z, b.x, b.z - b.w / 2 - 2); if (!bs.done && d < 5) { if (bs.logs >= STREAMS[i].logs && STREAMS[i].rope && !bs.rope) C(2, has('rope') ? { label: T('i_lash'), hold: 2, anim: 'saw', go: () => { if (takeItem('rope')) { drawInv(); act({ k: 'lash', b: i }); } } } : { label: T('i_need_rope'), go: () => hint('i_need_rope') }); else if (bs.logs < STREAMS[i].logs) C(4.5, { label: T('i_bridge') + ' ' + bs.logs + '/' + STREAMS[i].logs, go: () => hint('h_bridge') }); } });
   L.stakes.forEach((s, i) => {
     const d = D(s);
     if (d < 2.4) {
-      if (!W.ropes[i]) C(d, has('rope') ? { label: T('i_rope'), hold: 1.2, anim: 'saw', go: () => { if (takeItem('rope')) { drawInv(); act({ k: 'rope', s: i }); } } } : { label: T('i_need_rope'), go: () => hint('i_need_rope') });
+      if (!W.ropes[i]) C(d, has('rope') ? { label: T('i_rope'), tool: 'rope', hold: 1.2, anim: 'saw', go: () => { if (takeItem('rope')) { drawInv(); act({ k: 'rope', s: i }); } } } : { label: T('i_need_rope'), go: () => hint('i_need_rope') });
       else {
         const stuck = s.pit != null && teammates().find(t => inPit(t.o.x, t.o.y, t.o.z) === s.pit);
         if (stuck) C(d - 1, { label: T('i_haul') + ' ' + stuck.o.n, hold: 1.4, anim: 'pull', go: () => { ME.sta = Math.max(0, ME.sta - 15); act({ k: 'haul', to: stuck.id, x: s.x + Math.sign(s.x - L.pits[s.pit].x) * 1.2, z: s.z, y: s.y }); } });
@@ -400,10 +401,10 @@ function findInteract() {
 }
 function updateInteract(dt) {
   if (phase !== 'play' || ui.paused || invOpen) { $('prompt').style.display = 'none'; return; }
-  const it = findInteract(); curI = it;
+  const it = findInteract(), btn = KEY.KeyE || (USE && USE.kind === 'tool'); curI = it;
   if (!it) { $('prompt').style.display = 'none'; holdT = 0; return; }
   $('prompt').style.display = 'block'; let pr = 0;
-  if (it.hold && KEY.KeyE && !ME.steep && !ME.air) { holdT += dt; pr = Math.min(1, holdT / it.hold); if (it.anim) ME.anim = it.anim; if (it.hauling) { if (ME.sta > 1) { ME.hauling = true; ME.moving = true; ME.ry = Math.atan2(it.to.x - ME.x, it.to.z - ME.z); if (ME.boost <= 0) ME.sta = Math.max(0, ME.sta - 9 * dt); } else { ME.anim = 'idle'; hint('t_tired'); } } if (it.sawing) { ME.sawing = true; if (!teammates().some(t => (t.o.f & 1) && dist2(t.o.x, t.o.z, L.tree.x, L.tree.z) < 9)) hint('h_saw2'); if (ME.boost <= 0) ME.sta = Math.max(0, ME.sta - 2.5 * dt); } if (holdT >= it.hold) { holdT = 0; KEY.KeyE = false; it.go(); } }
+  if (it.hold && btn && !ME.steep && !ME.air) { holdT += dt; pr = Math.min(1, holdT / it.hold); if (it.anim) ME.anim = it.anim; if (it.hauling) { if (ME.sta > 1) { ME.hauling = true; ME.moving = true; ME.ry = Math.atan2(it.to.x - ME.x, it.to.z - ME.z); if (ME.boost <= 0) ME.sta = Math.max(0, ME.sta - 9 * dt); } else { ME.anim = 'idle'; hint('t_tired'); } } if (it.sawing) { ME.sawing = true; if (!teammates().some(t => (t.o.f & 1) && dist2(t.o.x, t.o.z, L.tree.x, L.tree.z) < 9)) hint('h_saw2'); if (ME.boost <= 0) ME.sta = Math.max(0, ME.sta - 2.5 * dt); } if (holdT >= it.hold) { holdT = 0; KEY.KeyE = false; if (USE && USE.kind === 'tool') USE = null; it.go(); } }
   else holdT = 0;
   $('prompt').innerHTML = `<b>E</b> ${it.label}${it.hold ? `<span class="holdbar"><span style="width:${it.sawing ? WS.saw.p * 100 : it.hauling ? 100 - Math.hypot(it.to.x - ME.x, it.to.y - ME.y, it.to.z - ME.z) / TOW_LEN * 100 : pr * 100}%"></span></span>` : ''}`;
 }
@@ -519,7 +520,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - lastT) / 1000 || .016); lastT = now; GFX.t += dt;
   if (phase === 'play') {
-    updateMe(dt); updateInteract(dt);
+    updateMe(dt); updateInteract(dt); updateUse(dt);
     if (ME.g) { ME.g.position.set(ME.x, ME.y, ME.z); let d = ME.ry - ME.g.rotation.y; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; ME.g.rotation.y += d * Math.min(1, dt * 14); const gu = ME.g.userData, tb = towBy(ME.id), tt = tb && who(tb); let ly = CAM.yaw - ME.ry; ly = Math.atan2(Math.sin(ly), Math.cos(ly)); gu.look = [Math.abs(ly) > 2 ? 0 : ly, CAM.pitch * .8]; gu.trunk = ME.mode === 'trunk' ? ME.trunk : null; gu.anchor = ME.zip ? [ME.zip.x, ME.zip.y, ME.zip.z] : null; gu.aim = tt ? handPos(tt, .8) : null; if (ME.emote) { ME.emote.t -= dt; if (ME.emote.t <= 0 || ME.moving) ME.emote = null; if (ME.emote && ME.emote.a === 'point') ME.ry = CAM.yaw; } setHeld(ME.g, ['climb', 'tree', 'carry', 'swim', 'haul', 'ko', 'glide'].includes(ME.anim) || (ME.zip && !ME.zip.gun) ? '' : ME.quick[ME.sel]); animChar(ME.g, myAnim(), dt, 0, ME.moving); ME.g.userData.tired = ME.anim === 'climb' && ME.sta < 22; }
     updateOthers(dt); updateDynamic(dt);
     if (!Net.isHost) { sendAcc += dt; if (sendAcc > .075) { sendAcc = 0; Net.toHost({ t: 'p', s: myState() }); } }

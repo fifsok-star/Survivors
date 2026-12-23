@@ -360,7 +360,7 @@ function setHeld(g, type) {
   const u = g.userData; if (u.heldType === type) return; u.heldType = type;
   if (u.held) { u.held.parent.remove(u.held); u.held = null; }
   if (!type) return;
-  const def = ITEMS[type], m = new THREE.Mesh(baked('it_' + (def.model || type)), vcMat); m.castShadow = true;
+  const def = ITEMS[type], m = new THREE.Mesh(baked(type === 'sling' && g === ME.g ? 'sling_fork' : 'it_' + (def.model || type)), vcMat); m.castShadow = true;
   poseHeld(m, type);
   u.p.foreR.add(m); u.held = m;
 }

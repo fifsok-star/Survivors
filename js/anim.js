@@ -33,7 +33,7 @@ function animFace(g, st, dt, A, tired) {         // blinking, squinting with eff
   const u = g.userData, p = u.p; if (!p.eyes) return; u.blink = (u.blink || 3) - dt; if (u.blink < -.13) u.blink = 1.6 + Math.random() * 3.6;
   let e = 1, m = .2, w = 1; if (st === 'ko') { e = .1; m = .55; } else if (tired) { e = .62; m = .8 + Math.sin(GFX.t * 9) * .25; w = .8; }
   else if (['run', 'haul', 'saw', 'pull'].includes(st)) { m = .62 + Math.sin(GFX.t * 7) * .12; if (st !== 'run') e = .72; } else if (st === 'climb' || st === 'tree') { e = .9; m = .5; }
-  else if (st === 'air' && A.vy < -7) { e = 1.18; m = 1.55; w = .85; } else if (st === 'slide') { e = 1.15; m = 1.4; w = .9; } else if (st === 'cheer' || st === 'dance' || st === 'wave') { m = 1.25; e = st === 'cheer' ? .45 : 1; w = 1.08; } else if (st === 'glide') m = 1.1; else if (['punch', 'swing', 'thrust', 'throw'].includes(st)) { e = .7; m = 1; }
+  else if (st === 'air' && A.vy < -7) { e = 1.18; m = 1.55; w = .85; } else if (st === 'slide') { e = 1.15; m = 1.4; w = .9; } else if (st === 'cheer' || st === 'dance' || st === 'wave') { m = 1.25; e = st === 'cheer' ? .45 : 1; w = 1.08; } else if (st === 'glide') m = 1.1; else if (['punch', 'swing', 'thrust', 'throw'].includes(st)) { e = .7; m = 1; } else if (st === 'draw' || st === 'cock') { e = .6; m = .3; } else if (st === 'eat') m = .3 + Math.abs(Math.sin(A.t * 9.8)) * 1.1; else if (st === 'drink') { e = .3; m = .9; }
   if (u.blink < 0 && st !== 'ko') e = .08; const kb = damp(u.blink < .05 ? 40 : 16, dt); p.eyes.scale.y += (e - p.eyes.scale.y) * kb; p.mouth.scale.y += (m - p.mouth.scale.y) * damp(14, dt); p.mouth.scale.x += (w - p.mouth.scale.x) * damp(10, dt);
 }
 function animChar(g, st, dt, speed, moving) {
@@ -45,7 +45,7 @@ function animChar(g, st, dt, speed, moving) {
   let dr = g.rotation.y - A.ry; while (dr > Math.PI) dr -= 6.2832; while (dr < -Math.PI) dr += 6.2832; A.turn += (clamp(dr / dt, -8, 8) - A.turn) * damp(8, dt); A.x = G.x; A.y = G.y; A.z = G.z; A.ry = g.rotation.y;
   const airy = st === 'air' || st === 'glide' || st === 'slide' || st === 'hang'; if (!airy && (A.prev === 'air' || A.prev === 'glide') && A.t <= dt * 1.5) A.lv = clamp(-vy0 / 9, .25, 1.5) * 5.5;
   A.lv += (-A.land * 160 - A.lv * 15) * dt; A.land = clamp(A.land + A.lv * dt, -.12, 1);              // landing: a damped spring squashes the body
-  const k = damp(15, dt), walk = st === 'walk' || st === 'run' || st === 'carry', ground = walk || ['idle', 'saw', 'pull', 'haul', 'punch', 'swing', 'thrust', 'throw', 'wave', 'cheer', 'point', 'dance'].includes(st);
+  const k = damp(15, dt), walk = st === 'walk' || st === 'run' || st === 'carry', ground = walk || ['idle', 'saw', 'pull', 'haul', 'punch', 'swing', 'thrust', 'throw', 'wave', 'cheer', 'point', 'dance', 'draw', 'cock', 'eat', 'drink', 'heal', 'hammer', 'flare'].includes(st) || (st === 'idle');
   animFace(g, st, dt, A, u.tired); const tired = u.tired ? 1 : 0, cs = Math.cos(g.rotation.y), sn = Math.sin(g.rotation.y); u.ph += dt * (walk ? clamp(A.spd * 3.1, 4, 21) : st === 'swim' ? 5.5 : st === 'haul' ? 5 : st === 'saw' ? 8 : 1.6 + tired);
   const ph = u.ph, s = Math.sin(ph), c = Math.cos(ph), br = Math.sin(GFX.t * (1.7 + tired * 3) + u.ph * .02);
   let bx = 0, bz = 0, ox = 0, oy = 0, oz = 0, hy = u.hipY, hx = 0, hr = [0, 0, 0], tr = [.02 + br * .015, 0, 0], hd = [0, 0, 0], aL = [.04, 0, -.12], aR = [.04, 0, .12], fL = -.22, fR = -.22, LL = null, LR = null;
@@ -79,6 +79,12 @@ function animChar(g, st, dt, speed, moving) {
   else if (st === 'swing') { tr = [lerp(-.15 * wind, .32, hit), lerp(.65 * wind, -.7, hit) * (1 - rec), 0]; aR = [lerp(-2.9 * wind, -.75, hit), lerp(0, .5, hit), lerp(.5 * wind, -.35, hit)]; fR = lerp(-1.1 * wind, -.15, hit); aL = [lerp(-1.6 * wind, -.3, hit), 0, -.3]; fL = -.7; hy -= .07 * hit; bx = .14 * hit; }
   else if (st === 'thrust') { tr = [.1 + hit * .2, lerp(-.75 * wind, .6, hit) * (1 - rec), 0]; aR = [lerp(.45 * wind, -1.55, hit), 0, .06]; fR = lerp(-1.75 * wind, -.05, hit); aL = [lerp(-1.2, -.5, hit), 0, -.1]; fL = -1; hy -= .08 * hit; bx = .2 * hit; oz = .14 * hit * (1 - rec); }
   else if (st === 'throw') { tr = [lerp(-.25 * wind, .35, hit) * (1 - rec), lerp(-.6 * wind, .5, hit) * (1 - rec), 0]; aR = [lerp(-3.4 * wind, -.9, hit), 0, .2]; fR = lerp(-1.5 * wind, -.1, hit); aL = [lerp(-1.5 * wind, .4, hit), 0, -.15]; fL = -.3; bx = .1 * hit; }
+  else if (st === 'draw') { tr = [.02, .55, 0]; hd[1] -= .45; const p_ = clamp(-lk[1], -.6, .8); aR = [-1.55 - p_, -.5, -.05]; fR = -.05; aL = [-1.35 - p_, .35, .5]; fL = -1.75 - sstep(0, .7, A.t) * .5; hy -= .04; }
+  else if (st === 'cock') { tr = [-.14, -.55, 0]; hd[1] += .4; aR = [-3.0, 0, .35]; fR = -1.25; aL = [-1.35, 0, -.1]; fL = -.2; hy -= .04; }
+  else if (st === 'eat' || st === 'drink') { const b = Math.abs(Math.sin(A.t * 9.8)); aR = [-1.25, 0, -.38]; fR = -1.95 - b * .12; hd[0] = st === 'drink' ? -.42 : .06 + b * .1; tr[0] = st === 'drink' ? -.1 : .06; aL = [-.35, 0, -.08]; fL = -1; }
+  else if (st === 'heal') { const b = Math.sin(A.t * 9); aR = [-.95 + b * .12, 0, -.32]; aL = [-.95 - b * .12, 0, .32]; fR = fL = -1.35; hd[0] = .4; tr[0] = .2; hy -= .05; }
+  else if (st === 'hammer') { const b = Math.abs(Math.sin(A.t * 9.8)); aR = [-2.1 + b * .8, 0, .1]; fR = -.9; aL = [-1.5, 0, 0]; fL = -.4; }
+  else if (st === 'flare') { aR = [-2.95, 0, .1]; fR = -.1; hd[0] -= .35; }
   else if (st === 'wave') { aR = [-2.75, 0, .35 + Math.sin(GFX.t * 9) * .35]; fR = -.35; hr[2] = .05; tr[2] = -.07; hd[2] = .1; hd[0] -= .1; }
   else if (st === 'cheer') { const j = Math.abs(Math.sin(GFX.t * 7)); oy = j * .22; aL = [-2.9, 0, -.35 - j * .2]; aR = [-2.9, 0, .35 + j * .2]; fL = fR = -.25 - j * .4; hd[0] -= .25; }
   else if (st === 'point') { aR = [-1.55 + hd[0], hd[1] * .4, -.02]; fR = -.02; aL = [.1, 0, -.35]; fL = -1.5; tr[1] = .12; }

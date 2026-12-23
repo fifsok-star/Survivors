@@ -65,20 +65,21 @@ function bindInput() {
     if (e.code === 'Escape') { if (invOpen) toggleInv(false); else if (mapOpen >= 0) showMap(mapOpen); return; }
     if (e.code === 'Space') e.preventDefault();
     KEY[e.code] = true; if (e.repeat || ui.paused) return;
-    if (e.code === 'KeyE') pressE(); else if (e.code === 'KeyF') useItem(); else if (e.code === 'KeyG') dropItem(ME.quick, ME.sel);
-    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') { ME.sel = +e.code.slice(5) - 1; drawInv(); }
+    if (e.code === 'KeyE') pressE(); else if (e.code === 'KeyF') useStart('F'); else if (e.code === 'KeyG') dropItem(ME.quick, ME.sel);
+    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') { useCancel(); ME.sel = +e.code.slice(5) - 1; drawInv(); }
     else if (e.code === 'KeyR' && ME.ko && (ME.koT > 8 || !OTH.size)) respawn();
     else if (e.code === 'KeyQ') doPing();
     else if (/^Digit[5-8]$/.test(e.code)) doEmote(+e.code.slice(5) - 5);
     else if (e.code === 'KeyP') ui.pause(!ui.paused);
     else if (e.code === 'KeyV') { SET.view = FP() ? 1 : 0; saveAll(); $('s_view').value = SET.view; CAM.pitch = clamp(CAM.pitch, -.75, 1.35); }
   });
-  addEventListener('keyup', e => { KEY[e.code] = false; if (e.code === 'Space') KEY._jl = false; });
-  addEventListener('blur', () => { for (const k in KEY) KEY[k] = false; });
-  cv.addEventListener('mousedown', e => { if (phase !== 'play' || ui.paused) return; audioInit(); if (document.pointerLockElement !== cv) { if (!invOpen) lockPointer(); } else if (e.button === 0 || e.button === 2) { if (handGrab(e.button === 0 ? 'L' : 'R')) return; if (e.button === 0) useItem(); } });
+  addEventListener('keyup', e => { KEY[e.code] = false; if (e.code === 'KeyF') useEnd('F'); if (e.code === 'Space') KEY._jl = false; });
+  addEventListener('mouseup', e => { if (e.button === 0) useEnd('M'); });
+  addEventListener('blur', () => { useCancel(); for (const k in KEY) KEY[k] = false; });
+  cv.addEventListener('mousedown', e => { if (phase !== 'play' || ui.paused) return; audioInit(); if (document.pointerLockElement !== cv) { if (!invOpen) lockPointer(); } else if (e.button === 0 || e.button === 2) { if (e.button === 2 && useCancel()) return; if (handGrab(e.button === 0 ? 'L' : 'R')) return; if (e.button === 0) useStart('M'); } });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('mousemove', e => { if (document.pointerLockElement !== cv || phase !== 'play') return; const s = .0006 + SET.sens / 100 * .005; CAM.yaw -= e.movementX * s; CAM.pitch = clamp(CAM.pitch + e.movementY * s * (SET.invY ? -1 : 1), FP() ? -1.4 : -.75, FP() ? 1.4 : 1.35); });
-  addEventListener('wheel', e => { if (phase !== 'play' || invOpen) return; ME.sel = (ME.sel + (e.deltaY > 0 ? 1 : 2)) % 3; drawInv(); }, { passive: true });
+  addEventListener('wheel', e => { if (phase !== 'play' || invOpen) return; useCancel(); ME.sel = (ME.sel + (e.deltaY > 0 ? 1 : 2)) % 3; drawInv(); }, { passive: true });
   let hadLock = false;
   document.addEventListener('pointerlockchange', () => { const l = document.pointerLockElement === cv; if (!l && hadLock && phase === 'play' && !invOpen) ui.pause(true); hadLock = l; });
   const slotH = e => { const s = e.target.closest('.slot'); if (!s) return; e.preventDefault(); invClick(s.dataset.s, e.type === 'contextmenu'); };
