@@ -45,10 +45,23 @@ function animFace(g, st, dt, A, tired) {         // blinking, squinting with eff
   else if (st === 'air' && A.vy < -7) { e = 1.18; m = 1.55; w = .85; } else if (st === 'slide') { e = 1.15; m = 1.4; w = .9; } else if (st === 'cheer' || st === 'dance' || st === 'wave') { m = 1.25; e = st === 'cheer' ? .45 : 1; w = 1.08; } else if (st === 'glide') m = 1.1; else if (['punch', 'swing', 'thrust', 'throw'].includes(st)) { e = .7; m = 1; } else if (st === 'draw' || st === 'cock') { e = .6; m = .3; } else if (st === 'eat') m = .3 + Math.abs(Math.sin(A.t * 9.8)) * 1.1; else if (st === 'drink') { e = .3; m = .9; }
   if (u.blink < 0 && st !== 'ko') e = .08; const kb = damp(u.blink < .05 ? 40 : 16, dt); p.eyes.scale.y += (e - p.eyes.scale.y) * kb; p.mouth.scale.y += (m - p.mouth.scale.y) * damp(14, dt); p.mouth.scale.x += (w - p.mouth.scale.x) * damp(10, dt);
 }
+// hands and elbows stay outside the own head and chest
+const _ac = new THREE.Vector3(), _ad = new THREE.Vector3(), _ae = new THREE.Vector3(), _af = new THREE.Vector3();
+function armsClear(g, p, dt) {
+  g.updateMatrixWorld(true); const gx = Math.sin(g.rotation.y), gz = Math.cos(g.rotation.y);
+  for (let i = 0; i < 2; i++) {
+    const up = i ? p.armR : p.armL, lo = i ? p.foreR : p.foreL, o = i ? 1 : -1; _ac.set(0, -.33, 0).applyMatrix4(lo.matrixWorld); _ad.setFromMatrixPosition(lo.matrixWorld); let hit = false;
+    for (const [b, y, r] of [[p.head, .2, .345], [p.torso, .16, .235]]) {
+      _ae.set(0, y, 0).applyMatrix4(b.matrixWorld);
+      for (const [f, rr] of [[1, r], [.5, r - .03]]) { _af.lerpVectors(_ad, _ac, f).sub(_ae); const d = _af.length(); if (d < rr && d > 1e-4) { _af.multiplyScalar(1 / d); _af.x += gz * o * .6; _af.z -= gx * o * .6; _af.normalize(); _ac.addScaledVector(_af, (rr - d) * 1.25 / f); hit = true; } }
+    }
+    if (!hit) continue; _hp.copy(_ad).sub(_af.setFromMatrixPosition(up.matrixWorld)); _hp.x += gz * o * .12; _hp.z -= gx * o * .12; ik2(up, lo, ARM, _ac, -1, _hp, .85);
+  }
+}
 function animChar(g, st, dt, speed, moving) {
   const u = g.userData, p = u.p, G = g.position; dt = Math.max(dt, 1e-4);
   if (!u.an) u.an = { x: G.x, y: G.y, z: G.z, ry: g.rotation.y, spd: 0, vy: 0, fwd: 0, turn: 0, land: 0, lv: 0, t: 0, st: '', idle: 0, hold: {}, lean: 0, w: 0, sq: 0 };
-  const A = u.an; if (st !== A.st) { A.prev = A.st; A.st = st; A.t = 0; if (st === 'climb' || st === 'tree') { A.hold = {}; A.th = A.ta = null; A.uh = A.ua = A.sl = 0; } } A.t += dt;
+  const A = u.an; if (st !== 'climb' && p.armL.scale.x > 1) { const q = 1 + (p.armL.scale.x - 1) * Math.exp(-12 * dt), w = q < 1.004 ? 1 : q; p.armL.scale.setScalar(w); p.armR.scale.setScalar(w); } if (st !== A.st) { A.prev = A.st; A.st = st; A.t = 0; if (st === 'climb' || st === 'tree') { A.hold = {}; A.th = A.ta = null; A.uh = A.ua = A.sl = 0; A.man = null; } } A.t += dt;
   let dx = G.x - A.x, dy = G.y - A.y, dz = G.z - A.z; if (Math.hypot(dx, dy, dz) > 4) dx = dy = dz = 0;
   const kv = damp(12, dt), sp = Math.hypot(dx, dz) / dt; A.spd += (Math.min(sp, 12) - A.spd) * kv; const vy0 = A.vy; A.vy += (clamp(dy / dt, -40, 40) - A.vy) * damp(18, dt);
   let dr = g.rotation.y - A.ry; while (dr > Math.PI) dr -= 6.2832; while (dr < -Math.PI) dr += 6.2832; A.turn += (clamp(dr / dt, -8, 8) - A.turn) * damp(8, dt); A.x = G.x; A.y = G.y; A.z = G.z; A.ry = g.rotation.y;
@@ -80,7 +93,7 @@ function animChar(g, st, dt, speed, moving) {
   else if (st === 'slide') { bx = -.75; aL = [-2.4 + Math.sin(GFX.t * 15) * .4, 0, -.7]; aR = [-2.2 - Math.sin(GFX.t * 15) * .4, 0, .7]; fL = fR = -.6; LL = [-.8, .5]; LR = [-.4, .9]; hd[0] += .35; oy = .12; }
   else if (st === 'saw') { bx = .22; tr = [.28 + s * .1, s * .12, 0]; aL = [-1.15 + s * .35, 0, .12]; aR = [-1.15 + s * .35, 0, -.12]; fL = fR = -.75 - s * .5; hy -= .06; hx = 0; hd[0] -= .1; }
   else if (st === 'ko') { bx = -1.5; oy = .2; hd = [.1, .5, .15]; aL = [-.3, 0, -1.35]; aR = [-.6, 0, 1.1]; fL = -.3; fR = -.7; LL = [-.15, .3]; LR = [.05, .12]; tr = [br * .02, 0, 0]; }
-  else if (st === 'swim') { bx = 1.22; bz = s * .22; oy = .1 + Math.sin(GFX.t * 2) * .04; aL = [-ph, 0, -.25]; aR = [-ph - Math.PI, 0, .25]; fL = -.35 - Math.max(0, s) * .5; fR = -.35 - Math.max(0, -s) * .5; const f = Math.sin(ph * 2.2) * .32; LL = [f, .25]; LR = [-f, .25]; hd = [-.75, -s * .25, 0]; }
+  else if (st === 'swim') { bx = 1.22; bz = s * .22; oy = .82 + Math.sin(GFX.t * 2) * .05; aL = [-ph, 0, -.25]; aR = [-ph - Math.PI, 0, .25]; fL = -.35 - Math.max(0, s) * .5; fR = -.35 - Math.max(0, -s) * .5; const f = Math.sin(ph * 2.2) * .32; LL = [f, .25]; LR = [-f, .25]; hd = [-.75, -s * .25, 0]; }
   else if (st === 'sit') { hy = u.hipY - .37; LL = [-1.5, 1.45]; LR = [-1.42, 1.2]; tr = [.14 + br * .02, 0, 0]; const warm = .5 + .5 * Math.sin(GFX.t * .4); aL = [-.75 - warm * .35, 0, -.05]; aR = [-.75 - warm * .35, 0, .05]; fL = fR = -.7 + warm * .35; hd[1] += Math.sin(GFX.t * .33 + u.hipY * 9) * .35; }
   else if (st === 'pull') { bx = .3; tr[0] = .35; aL = [-1.7, 0, .05]; aR = [-1.7, 0, -.05]; fL = fR = -.25 - Math.abs(s) * .3; hy -= .1; }
   else if (st === 'haul') { bx = -.24 - s * .06; tr = [.12, s * .18, 0]; hy -= .1; hd[0] += .15; }                                         // hands are solved on the rope below
@@ -94,7 +107,7 @@ function animChar(g, st, dt, speed, moving) {
   else if (st === 'heal') { const b = Math.sin(A.t * 9); aR = [-.95 + b * .12, 0, -.32]; aL = [-.95 - b * .12, 0, .32]; fR = fL = -1.35; hd[0] = .4; tr[0] = .2; hy -= .05; }
   else if (st === 'hammer') { const b = Math.abs(Math.sin(A.t * 9.8)); aR = [-2.1 + b * .8, 0, .1]; fR = -.9; aL = [-1.5, 0, 0]; fL = -.4; }
   else if (st === 'flare') { aR = [-2.95, 0, .1]; fR = -.1; hd[0] -= .35; }
-  else if (st === 'wave') { aR = [-2.75, 0, .35 + Math.sin(GFX.t * 9) * .35]; fR = -.35; hr[2] = .05; tr[2] = -.07; hd[2] = .1; hd[0] -= .1; }
+  else if (st === 'wave') { aR = [-2.6, 0, .75 + Math.sin(GFX.t * 9) * .32]; fR = -.3; hr[2] = .05; tr[2] = -.07; hd[2] = .1; hd[0] -= .1; }
   else if (st === 'cheer') { const j = Math.abs(Math.sin(GFX.t * 7)); oy = j * .22; aL = [-2.9, 0, -.35 - j * .2]; aR = [-2.9, 0, .35 + j * .2]; fL = fR = -.25 - j * .4; hd[0] -= .25; }
   else if (st === 'point') { aR = [-1.55 + hd[0], hd[1] * .4, -.02]; fR = -.02; aL = [.1, 0, -.35]; fL = -1.5; tr[1] = .12; }
   else if (st === 'dance') { const b = GFX.t * 8, q = Math.sin(b); hx = q * .07; hy += -.04 - Math.abs(Math.cos(b)) * .03; hr = [0, q * .25, q * .14]; tr = [.05, -q * .3, -q * .12]; aL = [-1.5 + q * .9, 0, -.4]; aR = [-1.5 - q * .9, 0, .4]; fL = fR = -1.3; hd[2] = q * .12; hd[0] += Math.abs(Math.cos(b)) * .15; }
@@ -118,6 +131,7 @@ function animChar(g, st, dt, speed, moving) {
     g.updateMatrixWorld(true); _it.set(G.x + sn * .2, G.y + 1.53, G.z + cs * .2); _hn.set(u.anchor[0], u.anchor[1], u.anchor[2]).sub(_it).normalize(); const gun = u.heldType === 'hook', q = moving && Math.abs(A.vy) > .5 && !gun ? Math.sin(GFX.t * 8) * .07 : 0;
     for (let i = 0; i < 2; i++) { _hw.copy(_it).addScaledVector(_hn, gun ? -.06 : (i ? -.09 : .05) + (i ? q : -q)); _hp.set(cs * (i ? .9 : -.9), -.5, -sn * (i ? .9 : -.9)); ik2(i ? p.armR : p.armL, i ? p.foreR : p.foreL, ARM, _hw, -1, _hp, damp(24, dt)); }
   }
+  if (st !== 'eat' && st !== 'drink' && st !== 'ko') armsClear(g, p, dt);
   if (!ground) return;
   // ---- feet on the ground
   g.updateMatrixWorld(true); _hp.set(sn, .15, cs);
@@ -135,40 +149,53 @@ function animChar(g, st, dt, speed, moving) {
     for (let i = 0; i < 2; i++) { let t = ph / 6.2832 + i * .5; t -= Math.floor(t); const r = t < .62 ? lerp(.5, .16, t / .62) : lerp(.16, .5, sstep(.62, 1, t)), lift = t < .62 ? 0 : Math.sin((t - .62) / .38 * Math.PI) * .1; _hw.copy(base).addScaledVector(_it, r); _hw.y += lift; _hp.set(cs * (i ? .5 : -.5), -1, -sn * (i ? .5 : -.5)); ik2(i ? p.armR : p.armL, i ? p.foreR : p.foreL, ARM, _hw, -1, _hp, damp(26, dt)); }
   }
 }
-// ---- climbing rock (height field). Each limb keeps its hold until the body has moved on
-const _ca = new THREE.Vector3();
+// ---- climbing rock. The wall is described in climber's axes: a - to the side, b - up along the rock, n - straight out of it.
+// Every limb holds one spot of the real rock while the body moves, then swings to the next: hand and opposite foot together.
+const ROCK_STEP = .74, ROCK_AIR = .36, ARM_S = 1.34, ARM_L = [ARM[0] * ARM_S, ARM[1] * ARM_S], ROCK_GAIT = { armL: 0, legR: .08, armR: .5, legL: .58 }, _rf = { rx: 0, rz: 0, gx: 0, gz: 0, ca: 0, sa: 1 }, _rj = {}, _rk = new THREE.Vector3();
+function rockAt(G, a, b) {                       // how far the rock sticks out (+) or sinks in (-) at a,b from the flat plane through the feet
+  const F = _rf, X = G.x + F.rx * a + F.gx * F.ca * b, Y = G.y + F.sa * b, Z = G.z + F.rz * a + F.gz * F.ca * b, f = t => Y + F.ca * t - getH(X - F.gx * F.sa * t, Z - F.gz * F.sa * t);
+  let t0 = 0, f0 = f(0); const dir = f0 > 0 ? -1 : 1; for (let i = 0; i < 9; i++) { const t1 = t0 + dir * .1, f1 = f(t1); if (f1 * dir > 0) { const m = t0 + (t1 - t0) * Math.abs(f0) / (Math.abs(f0) + Math.abs(f1) + 1e-6); return m; } t0 = t1; f0 = f1; } return t0;
+}
+function rockPt(G, a, b, n, o) { const F = _rf; return o.set(G.x + F.rx * a + F.gx * (F.ca * b - F.sa * n), G.y + F.sa * b + F.ca * n, G.z + F.rz * a + F.gz * (F.ca * b - F.sa * n)); }
+function rockLoc(G, v, o) { const F = _rf, x = v.x - G.x, y = v.y - G.y, z = v.z - G.z, h = x * F.gx + z * F.gz; o.a = x * F.rx + z * F.rz; o.b = h * F.ca + y * F.sa; o.n = -h * F.sa + y * F.ca; return o; }
 function climbPose(g, u, A, st, dt, moving, tired, k) {
-  const p = u.p, G = g.position, B = u.body; let ang = 1.45, gx = Math.sin(g.rotation.y), gz = Math.cos(g.rotation.y);
-  { const sl = slopeAt(G.x, G.z); ang = clamp(sl.ang, .3, 1.5); if (sl.ang > .2) { gx = sl.gx; gz = sl.gz; } }
-  const ca = Math.cos(ang), sa = Math.sin(ang), rx = -gz, rz = gx;                 // (rx,rz) = left of the climber
-  // where a limb wants to be: a sideways, b up along the surface
-  const spot = (a, b, o) => {
-    const x = G.x + rx * a + gx * ca * b, z = G.z + rz * a + gz * ca * b; return o.set(x, getH(x, z), z);
-  };
-  const ropeX = ropeNear(G.x, G.z, true); let ra = 0; if (ropeX && ropeX.x != null) ra = clamp((ropeX.x - G.x) * rx + (ropeX.z - G.z) * rz, -.5, .5);
-  const R = { armL: ropeX ? [ra + .05, 1.4] : [.27, 1.4], armR: ropeX ? [ra - .05, 1.2] : [-.27, 1.4], legL: [.2, .12], legR: [-.2, .12] };
-  const vx = (G.x - (A.cx == null ? G.x : A.cx)) / dt, vy = (G.y - (A.cy == null ? G.y : A.cy)) / dt, vz = (G.z - (A.cz == null ? G.z : A.cz)) / dt; A.cx = G.x; A.cy = G.y; A.cz = G.z;
-  A.cu = (A.cu || 0) + (clamp(vy / sa, -4, 4) - (A.cu || 0)) * damp(10, dt); A.cs = (A.cs || 0) + (clamp(vx * rx + vz * rz, -4, 4) - (A.cs || 0)) * damp(10, dt);
-  const v = Math.hypot(A.cu, A.cs), lead = Math.min(.24, v * .12), dur = clamp(.42 / Math.max(v, .1), .13, .3); let swing = 0, worst = null, wd = .1;
+  const p = u.p, G = g.position, B = u.body, F = _rf, sl = slopeAt(G.x, G.z); let gx = Math.sin(g.rotation.y), gz = Math.cos(g.rotation.y); if (sl.ang > .2) { gx = sl.gx; gz = sl.gz; }
+  A.ang = A.ang == null || A.t <= dt * 1.5 ? clamp(sl.ang, .3, 1.5) : A.ang + (clamp(sl.ang, .3, 1.5) - A.ang) * damp(9, dt);
+  F.gx = gx; F.gz = gz; F.rx = -gz; F.rz = gx; F.ca = Math.cos(A.ang); F.sa = Math.sin(A.ang);
+  // ---- how fast and which way along the rock
+  if (A.cx == null || A.t <= dt * 1.5) { A.cx = G.x; A.cy = G.y; A.cz = G.z; A.cu = A.cs = 0; } const dX = G.x - A.cx, dY = G.y - A.cy, dZ = G.z - A.cz, du = (dX * gx + dZ * gz) * F.ca + dY * F.sa, da = dX * F.rx + dZ * F.rz; A.cx = G.x; A.cy = G.y; A.cz = G.z;
+  A.cu += (clamp(du / dt, -8, 8) - A.cu) * damp(11, dt); A.cs += (clamp(da / dt, -5, 5) - A.cs) * damp(11, dt); const v = Math.hypot(A.cu, A.cs), dash = A.cu > 3.6; A.P = (A.P || 0) + Math.min(.2, Math.hypot(du, da)) / ROCK_STEP;
+  const uu = v > .15 ? A.cu / v : 0, us = v > .15 ? A.cs / v : 0, lead = v > .15 ? ROCK_STEP * (1 - ROCK_AIR) * .5 : 0, dur = clamp(ROCK_STEP * ROCK_AIR / Math.max(v, .1), .13, .34); A.dw = (A.dw || 0) + ((v < .15 ? 1 : 0) - (A.dw || 0)) * damp(3, dt);
+  // ---- body follows the rock in front of it: bends over an edge, leans back under a bulge
+  const t1 = rockAt(G, 0, .1), t2 = rockAt(G, 0, .7), t3 = rockAt(G, 0, 1.2), tl = clamp(Math.PI / 2 - A.ang - Math.atan((t3 - t1) / 1.1), -.12, 1.25), kb = damp(10, dt); A.tl = A.tl == null || A.t <= dt * 1.5 ? tl * .6 : A.tl + (tl - A.tl) * damp(7, dt);
+  const hL = A.hold.armL, hR = A.hold.armR, bias = dash ? 0 : (hL && hL.t < 1 ? -1 : 0) + (hR && hR.t < 1 ? 1 : 0); A.sw = (A.sw || 0) + (bias - (A.sw || 0)) * damp(9, dt);
+  const sw = A.sw, br = Math.sin(GFX.t * (1.9 + tired * 4)), sh = tired ? Math.sin(GFX.t * 34) * .02 : 0, pull = v > .15 ? Math.cos(A.P * Math.PI * 4) * .03 : br * .007, side = clamp(A.cs * .09, -.16, .16);
+  if (A.out == null || A.t <= dt * 1.5) A.out = .2;
+  _iu.set(A.tl * .5, 0, sw * .07 + side + sh); B.quaternion.slerp(_iq.setFromEuler(_iu), kb); B.position.x += (-sw * .05 - B.position.x) * kb; B.position.y += (A.out * F.ca - .02 - B.position.y) * kb; B.position.z += (-A.out * F.sa - B.position.z) * kb;
+  p.hips.position.y += (u.hipY - .05 + pull - A.dw * .03 - p.hips.position.y) * k; p.hips.position.x += (sw * .045 - p.hips.position.x) * k; p.torso.scale.set(1, 1, 1 + br * .008);
+  poseQ(p.hips, A.tl * .12, sw * .2, sw * .16, k); poseQ(p.torso, A.tl * .28 - .06 - A.dw * .05 + br * .014 - (dash ? .12 : 0), -sw * .32, -sw * .2, k);
+  const lk = u.look || [0, 0], climbUp = clamp(A.cu, -1, 1); poseQ(p.head, clamp(-.1 - A.tl * .45 - Math.max(0, climbUp) * .22 + Math.max(0, -climbUp) * .3 + lk[1] * .5, -.75, .5), clamp(lk[0] + sw * .2 - clamp(A.cs, -1, 1) * .4, -.95, .95), -sw * .06, damp(8, dt));
+  p.armL.scale.setScalar(ARM_S); p.armR.scale.setScalar(ARM_S); g.updateMatrixWorld(true);
+  // keep chest, face and hips clear of the rock, but close to it
+  { let e = 9; for (const [q, y, w] of [[p.torso, .28, .25], [p.head, .22, .3], [p.hips, 0, .19]]) { rockLoc(G, _rk.set(0, y, 0).applyMatrix4(q.matrixWorld), _rj); e = Math.min(e, _rj.n - rockAt(G, _rj.a, _rj.b) - w); } A.out = clamp(A.out - clamp(e, -.3, .3) * damp(9, dt), -.1, .85); }
+  // ---- limbs
+  const rope = ropeNear(G.x, G.z, true); let ra = null; if (rope && rope.x != null) ra = clamp((rope.x - G.x) * F.rx + (rope.z - G.z) * F.rz, -.4, .4);
   for (const n of LIMB) {
-    let H = A.hold[n]; if (!H) { H = A.hold[n] = { p: new THREE.Vector3(), f: new THREE.Vector3(), t: 1, r: 0 }; spot(R[n][0], R[n][1] + (n === 'armR' || n === 'legL' ? .14 : -.1), H.p); H.f.copy(H.p); }
-    if (H.t < 1) { swing++; continue; }
-    const e = spot(R[n][0], R[n][1], _ca).distanceTo(H.p), lim = v > .15 ? .2 : .34; if (e / lim > 1 && e - H.r > wd) { wd = e - H.r; worst = n; } H.r = Math.max(0, H.r - dt);
-    if (e > .75) { H.f.copy(H.p); H.t = 0; swing++; }
-  }
-  if (worst && swing < 2) { const H = A.hold[worst], arm = worst[0] === 'a', busy = LIMB.some(n => A.hold[n].t < 1 && (n[0] === 'a') === arm); if (!busy) { H.f.copy(H.p); H.t = 0; H.r = .08; } }
-  // body: chest to the wall, hips swinging under the hand that holds
-  const hL = A.hold.armL, hR = A.hold.armR, bias = clamp(((hL.t < 1 ? -1 : 0) + (hR.t < 1 ? 1 : 0)), -1, 1); A.sw = (A.sw || 0) + (bias - (A.sw || 0)) * damp(7, dt);
-  const kb = damp(10, dt), out = .3, tilt = Math.PI / 2 - ang, br = Math.sin(GFX.t * (2 + tired * 4)), sh = tired ? Math.sin(GFX.t * 34) * .022 : 0;
-  _iu.set(clamp(tilt, 0, 1.1), 0, A.sw * .1 + sh); B.quaternion.slerp(_iq.setFromEuler(_iu), kb); B.position.y += (out * ca + .02 - B.position.y) * kb; B.position.z += (-out * sa - B.position.z) * kb; B.position.x += (-A.sw * .05 - B.position.x) * kb;
-  p.hips.position.y += (u.hipY + (v > .15 ? Math.abs(A.sw) * .04 : br * .008) - p.hips.position.y) * k; p.hips.position.x += (0 - p.hips.position.x) * k;
-  poseQ(p.hips, .1, A.sw * .12, A.sw * .1, k); poseQ(p.torso, -.1 + br * .015, -A.sw * .22, -A.sw * .06, k); const lk = u.look || [0, 0]; poseQ(p.head, clamp(-.35 + lk[1] * .6, -.75, .5), clamp(lk[0], -.9, .9) + A.sw * .12, 0, damp(8, dt));
-  g.updateMatrixWorld(true);
-  for (const n of LIMB) {
-    const H = A.hold[n], arm = n[0] === 'a', L_ = n.endsWith('L'); if (H.t < 1) { H.t = Math.min(1, H.t + dt / dur); spot(R[n][0] + clamp(A.cs / Math.max(v, .1), -1, 1) * lead, R[n][1] + clamp(A.cu / Math.max(v, .1), -1, 1) * lead, _ca); const e = sstep(0, 1, H.t); H.p.lerpVectors(H.f, _ca, e); if (H.t >= 1) { H.f.copy(H.p); if (arm && g === ME.g && Math.random() < .5) dust(H.p.x, H.p.y, H.p.z, 2, dustColor(H.p.x, H.p.z), { s: .07, sp: .3, up: -.2, life: .5, a: .5 }); } }
-    const off = Math.sin(H.t < 1 ? H.t * Math.PI : 0) * .13 + (arm ? .035 : .05); _hw.copy(H.p); _hw.x -= gx * sa * off; _hw.z -= gz * sa * off; _hw.y += ca * off;
-    const o = L_ ? 1 : -1; if (arm) _hp.set(rx * o * .9 - gx * .3, -.8, rz * o * .9 - gz * .3); else _hp.set(rx * o * .8 + gx * .4, .5, rz * o * .8 + gz * .4);
-    ik2(p[n], p[(arm ? 'fore' : 'shin') + (L_ ? 'L' : 'R')], arm ? ARM : LEG, _hw, arm ? -1 : 1, _hp, damp(H.t < 1 ? 45 : 30, dt));
+    const arm = n[0] === 'a', L_ = n[3] === 'L', o = L_ ? 1 : -1, J = p[n], gap = arm ? .04 : .055; rockLoc(G, _rk.setFromMatrixPosition(J.matrixWorld), _rj); const ja = _rj.a, jb = _rj.b, jd = _rj.n - rockAt(G, _rj.a, _rj.b + (arm ? .3 : -.25));
+    let H = A.hold[n]; const cyc = Math.floor(A.P + ROCK_GAIT[n]), man = arm && A.man && A.man.n === n ? A.man : null;
+    // arms: from just under the chin to as high as they go; legs: from stretched to a high step with the knee out
+    const top = arm ? jb + Math.sqrt(Math.max(.05, .73 * .73 - jd * jd - .006)) : jb - .1, mid = arm ? top - .25 : jb - .32, rest = arm ? (L_ ? .2 : -.12) : (L_ ? -.15 : .06);
+    let ga = (arm && ra != null ? ra + o * .03 : ja + o * (arm ? .09 : .12)) + us * lead, gb = mid + (v > .15 ? uu * lead : rest); if (dash) gb = arm ? top : jb - .42; if (man) { gb = mid + man.up * .27; ga += man.lat * .24; }
+    if (!H) { const b0 = mid + rest, n0 = rockAt(G, ga, b0); H = A.hold[n] = { p: rockPt(G, ga, b0, n0, new THREE.Vector3()), f: new THREE.Vector3(), t: 1, c: cyc }; H.f.copy(H.p); }
+    rockLoc(G, H.p, _rj); const ea = _rj.a - ja - o * (arm ? .09 : .12), eb = _rj.b - mid;
+    if (H.t >= 1 && (man && !man.on || H.c !== cyc && v > .15 || dash || eb > .33 || eb < -.36 || Math.abs(ea) > .34)) { H.c = cyc; H.f.copy(H.p); H.t = 0; if (man) man.on = 1; }
+    let lift = 0; if (H.t < 1) {
+      H.t = Math.min(1, H.t + dt / (man ? .19 : dash ? .1 : dur)); const e = sstep(0, 1, H.t); rockPt(G, ga, gb, rockAt(G, ga, gb), _rk); H.p.lerpVectors(H.f, _rk, e); lift = Math.sin(H.t * Math.PI) * (arm ? .13 : .1);
+      if (H.t >= 1) { if (man) A.man = null; if (g === ME.g && v > .2 && !(arm && FP()) && (arm || Math.random() < .5)) dust(H.p.x, H.p.y, H.p.z, arm ? 2 : 3, dustColor(H.p.x, H.p.z), { s: .07, sp: .35, up: -.4, life: .55, a: .55 }); }
+    }
+    const off = gap + lift; _hw.set(H.p.x - F.gx * F.sa * off, H.p.y + F.ca * off, H.p.z - F.gz * F.sa * off);
+    if (arm) _hp.set(F.rx * o * .75 - gx * .4, -.75, F.rz * o * .75 - gz * .4); else _hp.set(F.rx * o * 1.15 + gx * F.ca * .5, F.sa * .55, F.rz * o * 1.15 + gz * F.ca * .5);
+    ik2(J, p[(arm ? 'fore' : 'shin') + n[3]], arm ? ARM_L : LEG, _hw, arm ? -1 : 1, _hp, A.t < .3 ? damp(16, dt) : damp(42, dt));
   }
 }
 

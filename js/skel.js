@@ -89,6 +89,7 @@ function skelHostInit() {
 }
 function skelHostTick(dt, P) {
   const W = Host.W; if (!Host.SK || !W.skel) return;
+  if (W.tidy == null && GFX.colGrid.size > 100 && WS && WS.seed === W.seed) { W.tidy = 1; for (const it of W.items) if (Math.abs(it.y - getH(it.x, it.z)) < .6 && colHit(it.x, it.z, .1)) { const q = freeSpot({ x: it.x, z: it.z }, .3, it.y); it.x = +q.x.toFixed(2); it.z = +q.z.toFixed(2); it.y = +getH(q.x, q.z).toFixed(2); Host.dirty = true; } }      // nothing to pick up is stuck inside a rock
   Host.SK.forEach((s, i) => {
     const w = W.skel[i]; if (!w || !w.on || w.dead) return;
     s.t += dt; s.cd = Math.max(0, s.cd - dt);
@@ -98,7 +99,11 @@ function skelHostTick(dt, P) {
     const step = (tx, tz, sp) => {
       const dx = tx - s.x, dz = tz - s.z, d = Math.hypot(dx, dz); if (d < .05) return; const m = Math.min(d, sp * dt), nx = s.x + dx / d * m, nz = s.z + dz / d * m;
       s.ry = Math.atan2(dx, dz);
-      if (slopeAt(nx, nz).ang < .72 && getH(nx, nz) > .2 && !LAVA.some(o => dist2(o.x, o.z, nx, nz) < o.r + 1)) { s.x = nx; s.z = nz; s.y = getH(nx, nz); }
+      if (slopeAt(nx, nz).ang < .72 && getH(nx, nz) > .2 && !LAVA.some(o => dist2(o.x, o.z, nx, nz) < o.r + 1)) {
+        const q = { x: nx, z: nz }; collide(q, .55, s.y); for (const b of Host.SK) if (b !== s && Math.abs(b.y - s.y) < 3) { const ex = q.x - b.x, ez = q.z - b.z, e = Math.hypot(ex, ez); if (e < 1.5 && e > 1e-3) { q.x = b.x + ex / e * 1.5; q.z = b.z + ez / e * 1.5; } }
+        if (Math.hypot(q.x - s.x, q.z - s.z) < m * .45) { s.wy = s.wy || (Math.random() < .5 ? -1 : 1); q.x += dz / d * m * s.wy; q.z -= dx / d * m * s.wy; collide(q, .55, s.y); s.wyT = 1; } else if (s.wyT > 0) { s.wyT -= dt; if (s.wyT <= 0) s.wy = 0; }      // walk round what is in the way
+        s.x = q.x; s.z = q.z; s.y = getH(q.x, q.z);
+      }
     };
     const st = SK_ST[s.st];
     if (st === 'grab') {

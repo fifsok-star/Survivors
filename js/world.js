@@ -89,12 +89,21 @@ function getH(x, z) {
   let fx = (x - WB.x0) / WB.c, fz = (z - WB.z0) / WB.c;
   fx = clamp(fx, 0, GW - 1.001); fz = clamp(fz, 0, GH - 1.001);
   const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * GW + i;
-  return lerp(lerp(HG[k], HG[k + 1], u), lerp(HG[k + GW], HG[k + GW + 1], u), v);
+  const b = HG[k + 1], c = HG[k + GW]; if (u + v <= 1) return HG[k] + u * (b - HG[k]) + v * (c - HG[k]);      // the same two triangles that are drawn, so hands and feet touch the rock you see
+  const d = HG[k + GW + 1]; return d + (1 - u) * (c - d) + (1 - v) * (b - d);
 }
 const _sl = { ang: 0, gx: 0, gz: 0 };
 function slopeAt(x, z) {                        // angle (rad) + unit uphill direction
   const e = 1.0, dx = (getH(x + e, z) - getH(x - e, z)) / (2 * e), dz = (getH(x, z + e) - getH(x, z - e)) / (2 * e), m = Math.hypot(dx, dz);
   _sl.ang = Math.atan(m); _sl.gx = m > 1e-5 ? dx / m : 0; _sl.gz = m > 1e-5 ? dz / m : 1; return _sl;
+}
+// one step up a creased wall: mostly the way the wall as a whole goes, but always gaining height on the facet under the feet
+const _cd = { x: 0, z: 1, k: 1 };
+function climbDir(x, z, sl) {
+  const e = .22, lx = (getH(x + e, z) - getH(x - e, z)) / (2 * e), lz = (getH(x, z + e) - getH(x, z - e)) / (2 * e), lt = Math.hypot(lx, lz), ts = Math.tan(sl.ang), ca = Math.cos(sl.ang), sa = Math.sin(sl.ang);
+  _cd.x = sl.gx; _cd.z = sl.gz; _cd.k = ca; if (lt < .2) return _cd;
+  for (const w of [0, .5, 1.2, 4]) { const dx = sl.gx + lx / lt * w, dz = sl.gz + lz / lt * w, m = Math.hypot(dx, dz) || 1, r = (dx * lx + dz * lz) / m; if (r >= ts * .6 || w === 4) { _cd.x = dx / m; _cd.z = dz / m; _cd.k = clamp(sa / Math.max(r, .3), ca * .35, Math.max(ca * 1.7, .3)); break; } }
+  return _cd;
 }
 function streamLevel(i) { const s = STREAMS[i]; return getH(pathX(s.z), s.z - s.w / 2 - 3) - 1.0; }
 function ledgeZ(i, x) { return wallEnd(i, x || 0) + 4; }                  // a safe spot on the plateau above wall i

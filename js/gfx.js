@@ -93,12 +93,16 @@ function prop(name, x, y, z, ry, s, dbl) {
   m.castShadow = true; m.receiveShadow = true; return m;
 }
 // colliders: upright cylinders [x, z, radius, top y] in a spatial grid
-function addCol(x, z, r, top) { const k = Math.floor(x / 8) + ',' + Math.floor(z / 8); let a = GFX.colGrid.get(k); if (!a) GFX.colGrid.set(k, a = []); a.push([x, z, r, top == null ? 1e9 : top]); }
+function addCol(x, z, r, top) { const k = Math.floor(x / 8) + ',' + Math.floor(z / 8); let a = GFX.colGrid.get(k); if (!a) GFX.colGrid.set(k, a = []); const c = [x, z, r, top == null ? 1e9 : top]; a.push(c); return c; }
+function freeSpot(q, r, y) {                     // nearest place around q where something of radius r fits
+  if (!colHit(q.x, q.z, r)) return q; for (let d = .4; d < 8; d += .4) for (let k = 0; k < 12; k++) { const x = q.x + Math.cos(k * .5236 + d) * d, z = q.z + Math.sin(k * .5236 + d) * d; if (!colHit(x, z, r) && Math.abs(getH(x, z) - y) < 1.2 + d * .5 && slopeAt(x, z).ang < .72) { q.x = x; q.z = z; return q; } } return q;
+}
+function colHit(x, z, rad) { const cx = Math.floor(x / 8), cz = Math.floor(z / 8); for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) for (const c of GFX.colGrid.get(i + ',' + j) || []) if (Math.hypot(x - c[0], z - c[1]) < c[2] + rad) return true; return false; }
 function collide(p, rad, y) {                   // push a point out of nearby cylinders
   const cx = Math.floor(p.x / 8), cz = Math.floor(p.z / 8);
   for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
     const a = GFX.colGrid.get(i + ',' + j); if (!a) continue;
-    for (const c of a) { if (y != null && y > c[3] - .15) continue; const dx = p.x - c[0], dz = p.z - c[1], d = Math.hypot(dx, dz), m = c[2] + rad; if (d < m) { if (d < 1e-4) { p.x += m; continue; } p.x = c[0] + dx / d * m; p.z = c[1] + dz / d * m; } }
+    for (const c of a) { if (y != null && y > c[3] - .15) continue; const dx = p.x - c[0], dz = p.z - c[1], d = Math.hypot(dx, dz), m = c[2] + rad; if (d < m) { if (d < 1e-4) { p.x += m; continue; } const e = m - d > .4 ? d + .12 : m; p.x = c[0] + dx / d * e; p.z = c[1] + dz / d * e; } }
   }
 }
 function insideCol(x, y, z, pad) {
@@ -109,7 +113,7 @@ function insideCol(x, y, z, pad) {
   }
   return false;
 }
-const COLR = { mush_giant: .45, cactus: .42, pine_snow: .42, rock_red_a: 1.1, rock_red_b: 1.25, rock_basalt: 1.1, rock_ice: 1.05, palm_a: .34, palm_b: .34, jtree_a: .64, jtree_b: .6, jtree_c: .5, rock_a: 1.1, rock_b: 1.2, rock_c: 1.0, rock_moss: 1.3, bush: .8, banana_plant: .22, stump: .64, pine: .42, deadtree: .32 };
+const COLR = { mush_giant: .55, cactus: .5, pine_snow: .42, rock_red_a: 1.28, rock_red_b: 1.25, rock_basalt: 1.24, rock_ice: 1.2, palm_a: .34, palm_b: .34, jtree_a: .64, jtree_b: .6, jtree_c: .5, rock_a: 1.28, rock_b: 1.38, rock_c: 1.15, rock_moss: 1.4, bush: .92, banana_plant: .22, stump: .64, pine: .42, deadtree: .32 };
 const COLH = { rock_red_a: 1.6, rock_red_b: 1.4, rock_basalt: 1.4, rock_ice: 1.4, rock_a: 1.5, rock_b: 1.3, rock_c: 2.2, rock_moss: 1.5, bush: 1.15, stump: .75 };
 
 // ---------------------------------------------------------------- terrain
@@ -251,7 +255,7 @@ function nearStation(x, z, r) {
 }
 function buildVegetation() {
   const r = rng(4242 + SEED), dens = 1, thin = [.45, .7, 1, 1][SET.quality] || 1;
-  const lists = {}; const put = (n, x, z, s, rad, tilt) => { if (!COLR[n] && thin < 1 && hash2(Math.round(x * 7), Math.round(z * 7), 3) > thin) { r(); return; } (lists[n] = lists[n] || []).push([x, getH(x, z) - .08, z, r() * 6.28, s, tilt || 0]); if (COLR[n]) { const y = getH(x, z); addCol(x, z, COLR[n] * s, COLH[n] ? y + COLH[n] * s : TREE_K[n] ? y + TREE_K[n].h * s : y + 60); const l = lists[n][lists[n].length - 1]; addTrunk(n, x, z, y - .08, s, l[3]); } };
+  const lists = {}; const put = (n, x, z, s, rad, tilt) => { if (!COLR[n] && thin < 1 && hash2(Math.round(x * 7), Math.round(z * 7), 3) > thin) { r(); return; } if (COLR[n] && colHit(x, z, COLR[n] * s * .92)) { r(); return; } (lists[n] = lists[n] || []).push([x, getH(x, z) - .08, z, r() * 6.28, s, tilt || 0]); if (COLR[n]) { const y = getH(x, z); addCol(x, z, COLR[n] * s, COLH[n] ? y + COLH[n] * s : TREE_K[n] ? y + TREE_K[n].h * s : y + 60); const l = lists[n][lists[n].length - 1]; addTrunk(n, x, z, y - .08, s, l[3]); } };
   // beach palms
   for (let i = 0; i < 46 * dens; i++) { const x = -78 + r() * 156, z = -14 + r() * 58; if (getH(x, z) < 1.6 || nearStation(x, z, 7) || Math.abs(x) < 7 && z < 40) continue; put(r() < .5 ? 'palm_a' : 'palm_b', x, z, .8 + r() * .5, .35); }
   for (let i = 0; i < 60 * dens; i++) { const x = -80 + r() * 160, z = -40 + r() * 80; if (getH(x, z) < .3 || nearStation(x, z, 4)) continue; put(['rock_a', 'rock_b', 'rock_c'][i % 3], x, z, .3 + r() * .7, r() < .3 ? .9 : 0); }
@@ -288,7 +292,8 @@ function buildVegetation() {
     else { if (q < .55) put('rock_basalt', x, z, big); else if (q < .66) put('deadtree', x, z, .6 + r() * .5); }
   }
   for (const o of OASES) for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28 + r(), d = o.r + 1.2 + r() * 2.5, x = o.x + Math.cos(a) * d, z = o.z + Math.sin(a) * d; put(k % 3 ? (k % 3 === 1 ? 'bush' : 'grass') : (r() < .5 ? 'palm_a' : 'palm_b'), x, z, .7 + r() * .4); }
-  for (const n in lists) instanced(n, lists[n]);
+  for (const l of lists.root_arch || []) for (const [px, pz, q] of [[-1.85, 0, .42], [1.85, 0, .4], [-1.15, .75, .26], [1.55, .95, .22]]) { const c = Math.cos(l[3]), n = Math.sin(l[3]); addCol(l[0] + (px * c + pz * n) * l[4], l[2] + (pz * c - px * n) * l[4], q * l[4], l[1] + 1.3 * l[4]); }
+  for (const n in lists) instanced(n, COLR[n] || n === 'root_arch' ? lists[n] : lists[n].filter(l => !colHit(l[0], l[2], n === 'grass' ? -.15 : .05)));      // no flowers growing out of rocks and trunks
 }
 function buildProps() {
   const add = (m) => { worldG.add(m); return m; };
@@ -300,7 +305,7 @@ function buildProps() {
   for (let i = 0; i < 5; i++) { const x = -10 + r() * 22, z = -8 + r() * 20; if (dist2(x, z, L.plane.x, L.plane.z) < 4) continue; add(prop(i % 2 ? 'seat' : 'suitcase', x, getH(x, z), z, r() * 6, 1)).rotation.z = i % 2 ? 1.2 : 0; addCol(x, z, .5, getH(x, z) + .9); }
   L.camps.forEach((c, i) => { add(prop('campfire', c.x, c.y, c.z, i, 1)); addFire(c.x, c.y + .3, c.z); addCol(c.x, c.z, .7, c.y + .8); addCol(c.x - 1.8, c.z + .6, .55, c.y + .7); if (i) { add(prop('tent', c.x + 3.4, getH(c.x + 3.4, c.z + 1.5), c.z + 1.5, -1 + i, 1)); addCol(c.x + 3.4, c.z + 1.5, 1.45, c.y + 2); } add(prop('log', c.x - 1.8, getH(c.x - 1.8, c.z) + .25, c.z + .6, 1.2, 1)).scale.set(1.8, 1, 1); });
   { const m = new THREE.Mesh(lookoutGeo(), vcTree); m.position.set(L.lookout.x, L.lookout.y - .2, L.lookout.z); m.castShadow = m.receiveShadow = true; add(m); } addCol(L.lookout.x, L.lookout.z, 1.15, L.lookout.y + 30);
-  add(prop('sign', L.lookout.x - 3, getH(L.lookout.x - 3, L.lookout.z - 2), L.lookout.z - 2, .6, 1));
+  add(prop('sign', L.lookout.x - 3, getH(L.lookout.x - 3, L.lookout.z - 2), L.lookout.z - 2, .6, 1)); addCol(L.lookout.x - 3, L.lookout.z - 2, .2, L.lookout.y + 1.8); addCol(L.plane.x + 9, 36, .2, getH(L.plane.x + 9, 36) + 1.8);
   for (const s of [-1, 1]) { add(prop('pillar', L.gate.x + s * 4.9, L.gate.y - .3, L.gate.z, 0, 1.25)); addCol(L.gate.x + s * 4.9, L.gate.z, 1.1, L.gate.y + 8); }
   L.plates.forEach(p => add(prop('plate', p.x, p.y - .02, p.z, 0, 1)));
   L.levers.forEach(p => { add(prop('lever_base', p.x, p.y, p.z, 0, 1)); addCol(p.x, p.z, .42, p.y + 1.2); });
@@ -384,40 +389,27 @@ function charThumb(ci) {
 // ---------------------------------------------------------------- ambient animals (local only)
 function buildAnimals() {
   const r = rng(555 + SEED), A = (kind, model, x, y, z, extra) => { const o = rig(model, false); o.position.set(x, y, z); worldG.add(o); GFX.animals.push(Object.assign({ kind, o, x, y, z, hx: x, hz: z, t: r() * 10, ry: r() * 6, P: o.userData.parts }, extra || {})); };
-  for (let i = 0; i < 12; i++) { const x = -60 + r() * 120, z = -30 + r() * 26; if (getH(x, z) > .3) A('crab', 'crab', x, getH(x, z), z); }
-  for (let i = 0; i < 4; i++) { const x = -50 + r() * 100, z = -34 + r() * 14; if (getH(x, z) > .2) A('turtle', 'turtle', x, getH(x, z), z); }
-  for (let i = 0; i < 9; i++) A('gull', 'gull', 0, 0, 0, { cx: -60 + r() * 120, cz: -50 + r() * 70, rad: 14 + r() * 22, h: 16 + r() * 16, sp: .25 + r() * .25 });
-  for (let i = 0; i < 16; i++) { const z = 60 + r() * 260; A('parrot', 'parrot', 0, 0, 0, { cx: pathX(z) + (r() - .5) * 30, cz: z, rad: 6 + r() * 12, h: 9 + r() * 6, sp: .5 + r() * .5 }); }
+  for (let i = 0; i < 12; i++) { const x = -60 + r() * 120, z = -30 + r() * 26; if (getH(x, z) > .3) addBeast('crab', x, z, r); }
+  for (let i = 0; i < 4; i++) { const x = -50 + r() * 100, z = -34 + r() * 14; if (getH(x, z) > .2) addBeast('turtle', x, z, r); }
+  for (let i = 0; i < 9; i++) addBird('gull', -60 + r() * 120, -50 + r() * 70, 14 + r() * 22, 9 + r() * 14, .25 + r() * .25, r);
+  for (let i = 0; i < 16; i++) { const z = 60 + r() * 260; addBird('parrot', pathX(z) + (r() - .5) * 30, z, 6 + r() * 12, 7 + r() * 5, .5 + r() * .5, r); }
   for (let i = 0; i < 40; i++) { const z = 30 + r() * 300, x = pathX(z) + (r() - .5) * 30; A('butterfly', 'butterfly', x, getH(x, z) + 1, z); }
-  for (let i = 0; i < 12; i++) { const z = 60 + r() * 260, x = pathX(z) + (r() < .5 ? -1 : 1) * (6 + r() * 12); if (!nearStation(x, z, 4) && slopeAt(x, z).ang < .5) A('monkey', 'monkey', x, getH(x, z), z); }
-  for (let i = 0; i < 10; i++) { const wi = 1 + (i % 6), x = -25 + r() * 50, z = ledgeZ(wi, x) + r() * 12; if (slopeAt(x, z).ang < .5) A('goat', 'goat', x, getH(x, z), z); }
+  for (let i = 0; i < 12; i++) { const z = 60 + r() * 260, x = pathX(z) + (r() < .5 ? -1 : 1) * (6 + r() * 12); if (!nearStation(x, z, 4) && slopeAt(x, z).ang < .5) addBeast('monkey', x, z, r); }
+  for (let i = 0; i < 10; i++) { const wi = 1 + (i % 6), x = -25 + r() * 50, z = ledgeZ(wi, x) + r() * 12; if (slopeAt(x, z).ang < .5) addBeast('goat', x, z, r); }
   for (let i = 0; i < 14; i++) { const a = r() * 6.28, d = 95 + r() * 60; A('fish', 'fish', Math.sin(a) * d, -1, -50 + Math.cos(a) * 30 - 30, { jt: r() * 8 }); }
 }
 function updateAnimals(dt, players) {
   for (const a of GFX.animals) {
     a.t += dt; const o = a.o;
-    if (Math.abs(a.z - camera.position.z) > (SET.lap ? 75 : 170) && a.kind !== 'gull') { o.visible = false; continue; } o.visible = true;
-    if (a.kind === 'gull' || a.kind === 'parrot') {
-      const ang = a.t * a.sp; a.x = a.cx + Math.sin(ang) * a.rad; a.z = a.cz + Math.cos(ang) * a.rad * .7; a.y = getH(a.cx, a.cz) + a.h + Math.sin(a.t * .7) * 2;
-      o.position.set(a.x, Math.max(a.y, 6), a.z); o.rotation.y = ang + Math.PI / 2 + (a.kind === 'parrot' ? 0 : 0); const f = Math.sin(a.t * (a.kind === 'gull' ? 5 : 14)) * .7;
-      const n = a.kind; if (a.P[n + '_wingL']) { a.P[n + '_wingL'].rotation.z = -f; a.P[n + '_wingR'].rotation.z = f; } o.scale.setScalar(a.kind === 'gull' ? 2.2 : 1.6);
+    if (preyState(a, dt, players)) continue;
+    if (Math.abs(a.z - camera.position.z) > (SET.lap ? 75 : 170) && a.kind !== 'gull') { o.visible = false; continue; } if (!a.dead) o.visible = true;
+    if (a.bird) { updateBird(a, dt, players);
     } else if (a.kind === 'butterfly') {
       o.position.set(a.hx + Math.sin(a.t * .6) * 3, a.y + Math.sin(a.t * 1.7) * .5, a.hz + Math.cos(a.t * .45) * 3); o.rotation.y = a.t * .6; const f = Math.sin(a.t * 18) * 1.1; a.P.butterfly_wingL.rotation.z = -f; a.P.butterfly_wingR.rotation.z = f; o.scale.setScalar(1.6);
     } else if (a.kind === 'fish') {
       const j = (a.t + a.jt) % 9; if (j < 1) { o.visible = true; o.position.set(a.x + j * 2, -0.4 + Math.sin(j * Math.PI) * 1.6, a.z); o.rotation.z = (0.5 - j) * 2; o.rotation.y = 1.57; o.scale.setScalar(2.5); } else o.visible = false;
     } else {
-      // ground critters: wander around home, flee from players
-      let fx = 0, fz = 0, near = 99;
-      for (const p of players) { const d = dist2(p.x, p.z, a.x, a.z); if (d < near) { near = d; fx = a.x - p.x; fz = a.z - p.z; } }
-      const flee = a.kind === 'crab' ? 5 : a.kind === 'monkey' ? 4 : a.kind === 'goat' ? 6 : 0;
-      let sp = 0;
-      if (near < flee) { a.ry = Math.atan2(fx, fz); sp = a.kind === 'crab' ? 3.2 : 4.5; }
-      else if ((a.t % 7) < 2.5 && a.kind !== 'monkey') { sp = a.kind === 'turtle' ? .25 : .9; if (dist2(a.x, a.z, a.hx, a.hz) > 7) a.ry = Math.atan2(a.hx - a.x, a.hz - a.z); else a.ry += Math.sin(a.t) * dt; }
-      if (sp) { const nx = a.x + Math.sin(a.ry) * sp * dt, nz = a.z + Math.cos(a.ry) * sp * dt, h = getH(nx, nz); if (h > .15 && slopeAt(nx, nz).ang < .75 && dist2(nx, nz, a.hx, a.hz) < 16) { a.x = nx; a.z = nz; a.y = h; } else a.ry += 2; }
-      o.position.set(a.x, a.y + (a.kind === 'monkey' && !sp ? Math.abs(Math.sin(a.t * 3)) * .06 : sp ? Math.abs(Math.sin(a.t * 12)) * .08 : 0), a.z);
-      o.rotation.y = a.kind === 'crab' ? a.ry + 1.57 : a.ry + Math.PI;
-      if (a.kind === 'crab') { a.P.crab_clawL.rotation.x = Math.sin(a.t * 6) * .3; a.P.crab_clawR.rotation.x = -Math.sin(a.t * 6) * .3; }
-      if (a.kind === 'monkey') { a.P.monkey_armL.rotation.x = sp ? Math.sin(a.t * 14) : -2.6 + Math.sin(a.t * 5) * .3; a.P.monkey_armR.rotation.x = sp ? -Math.sin(a.t * 14) : Math.sin(a.t * 2) * .2; }
+      updateBeast(a, dt, players);
     }
   }
   for (const f of GFX.fires) { const k = GFX.t * 9 + f.position.x; f.children[0].scale.set(1 + Math.sin(k) * .15, 1 + Math.sin(k * 1.3) * .25, 1 + Math.cos(k) * .15); f.children[1].scale.setScalar(.65 + Math.sin(k * 1.7) * .12); f.children[1].position.y = .05 + Math.sin(k * 2) * .05; }

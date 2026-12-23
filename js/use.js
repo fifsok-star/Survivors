@@ -2,9 +2,9 @@
 'use strict';
 let USE = null;                                  // { t, kind: 'aim' | 'do' | 'tool' | 'hit', q: 0..1, key: 'F' | 'M', n: bites so far }
 const USE_AIM = { sling: { t: .75, v0: 17, v1: 42, sta: 3, cd: .3 }, bomb: { t: .8, v0: 8, v1: 19, sta: 6, cd: .7 } };
-const USE_DO = { coconut: 1.2, banana: 1.0, can: 1.5, drink: .9, tea: 1.2, medkit: 1.9, piton: .9, chalk: .8, flare: .45 };
-const USE_POSE = { coconut: 'eat', banana: 'eat', can: 'eat', drink: 'drink', tea: 'drink', medkit: 'heal', chalk: 'heal', piton: 'hammer', flare: 'flare' };
-const CRUMB = { coconut: 0xffffff, banana: 0xffe27a, can: 0xd08a4a };
+const USE_DO = { meat: 1.4, coconut: 1.2, banana: 1.0, can: 1.5, drink: .9, tea: 1.2, medkit: 1.9, piton: .9, chalk: .8, flare: .45 };
+const USE_POSE = { meat: 'eat', coconut: 'eat', banana: 'eat', can: 'eat', drink: 'drink', tea: 'drink', medkit: 'heal', chalk: 'heal', piton: 'hammer', flare: 'flare' };
+const CRUMB = { meat: 0xb4542c, coconut: 0xffffff, banana: 0xffe27a, can: 0xd08a4a };
 const curItem = () => ME.quick[ME.sel];
 function useBlocked(t) {                         // a reason why it can't be used right now (key of a hint) or ''
   const me = ME, d = ITEMS[t] || {};
@@ -59,7 +59,7 @@ function drawAim(dt) {
   if (!DOT.m) { DOT.m = new THREE.InstancedMesh(new THREE.SphereGeometry(.045, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true, opacity: .85 }), DOT.n); DOT.m.frustumCulled = false; scene.add(DOT.m); DOT.ring = new THREE.Mesh(new THREE.TorusGeometry(.35, .05, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffd34d, fog: false, depthTest: false, transparent: true })); DOT.ring.renderOrder = 20; scene.add(DOT.ring); }
   const pts = []; let hit = null, foe = false; const t = curItem(), me = ME;
   if (USE && USE.kind === 'aim') {
-    const p = aimShot(USE.t, USE.q); let last = 0; for (let i = 0; i < 260; i++) { const end = projStep(p, .016), d = Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z), s = skelNear(p.x, p.y, p.z, .95); foe = s >= 0 && p.y < SKV[s].y + 3.1 && p.y > SKV[s].y - .2; if (d - last > (d < 12 ? .8 : 1.8) && d > 1.4) { last = d; pts.push([p.x, p.y, p.z, clamp(d / 9, .7, 3.2)]); } if (end || foe) { hit = p; break; } }
+    const p = aimShot(USE.t, USE.q); let last = 0; for (let i = 0; i < 260; i++) { const x0 = p.x, y0 = p.y, z0 = p.z, end = projStep(p, .016), d = Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z), s = skelNear(p.x, p.y, p.z, .95); foe = s >= 0 && p.y < SKV[s].y + 3.1 && p.y > SKV[s].y - .2 || USE.t === 'sling' && preyOnPath(x0, y0, z0, p.x, p.y, p.z) >= 0; if (d - last > (d < 12 ? .8 : 1.8) && d > 1.4) { last = d; pts.push([p.x, p.y, p.z, clamp(d / 9, .7, 3.2)]); } if (end || foe) { hit = p; break; } }
   } else if (t === 'rope' && !me.air && !me.zip && !me.steep && !me.ko && phase === 'play' && !towBy(me.id) && me.mode !== 'perch') {
     DOT.t -= dt; if (DOT.t <= 0) { DOT.t = .25; DOT.rope = towTarget() ? null : planLine(); } if (DOT.rope) for (let i = 1; i < DOT.rope.length; i += 2) { const q = DOT.rope[i]; pts.push([q[0], q[1] + .15, q[2], 1.3]); }
   } else DOT.rope = null;
@@ -81,8 +81,9 @@ const USE_q = () => USE ? USE.q : 0;
 let useTxt = '', slotTxt = '';
 function useLine() {
   const el = $('useLine'); if (!el) return; const t = curItem(), me = ME; let s = '';
-  if (phase === 'play' && t && !me.ko && !me.zip && !invOpen) {
-    const k = me.steep ? 'F' : T('u_lmb'), d = ITEMS[t]; let key = d.food ? 'eat' : d.w ? 'hit' : t === 'map2' ? 'map' : t, ex = '';
+  const bare = !t && phase === 'play' && !me.steep && !me.air && !me.mode && preyNear(2.2) >= 0;
+  if (phase === 'play' && (t || bare) && !me.ko && !me.zip && !invOpen) {
+    const k = me.steep ? 'F' : T('u_lmb'), d = ITEMS[t] || { w: 1 }; let key = d.food ? 'eat' : d.w ? 'hit' : t === 'map2' ? 'map' : t, ex = '';
     if (t === 'rope') { if (towBy(me.id)) key = 'untow'; else { const m = me.steep || me.air ? null : towTarget(); if (me.mode === 'perch') key = 'ropetree'; else if (m) { key = 'tow'; ex = ' ' + m.o.n; } else key = DOT.rope ? 'hang' : 'rope'; } }
     else if (t === 'medkit') { const h = healTarget(); if (h) { key = 'healmate'; ex = ' ' + h.o.n; } }
     if (toolHere(t)) key = 'tool'; if (t === 'hook' && !aimH) key = 'hookno';

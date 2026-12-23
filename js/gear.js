@@ -124,6 +124,11 @@ function hookRay() {
 const _tk = {};
 function trunkHop(d) { ME.hop = { x: ME.x, y: ME.y, z: ME.z, t: 0, d, a: ME.trunkA }; }      // glide from where I stand into the new place instead of jumping there
 function trunkStart(t) { ME.mode = 'trunk'; ME.trunk = t; ME.treeH = clamp(ME.y - t.y, .35, 2); ME.treeV = 0; trunkAt(t, ME.treeH, _tk); ME.trunkA = Math.atan2(ME.x - _tk.x, ME.z - _tk.z); trunkHop(.34); ME.slide = ME.air = false; sfx('wood'); }
+const PERCH = {};
+function perchTop(t) {                           // where the leaves really end, so nobody sits inside them
+  if (PERCH[t.n] == null) { const m = new THREE.Mesh(baked(t.n), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), rc = new THREE.Raycaster(), C = t.c, c = C[C.length - 1]; let b = TREE_K[t.n].h; for (const [ox, oz] of [[0, 0], [.18, 0], [-.18, 0], [0, .18], [0, -.18]]) { rc.set(new THREE.Vector3(c[1] + ox, 40, c[2] + oz), new THREE.Vector3(0, -1, 0)); const h = rc.intersectObject(m)[0]; if (h) b = Math.max(b, h.point.y); } PERCH[t.n] = b; }
+  return PERCH[t.n] * t.s;
+}
 function trunkFace(dt, da) { CAM.yaw += da; const H = ME.hop; if (H && H.t < 1) CAM.yaw += wrapA(ME.trunkA + Math.PI - CAM.yaw) * damp(9, dt); }      // look at the trunk while grabbing it and turn together with it
 function trunkHopMove(dt) { const me = ME, H = me.hop; if (!H) return; H.t = Math.min(1, H.t + dt / H.d); const e = sstep(0, 1, H.t); me.x = lerp(H.x, me.x, e); me.y = lerp(H.y, me.y, e) + Math.sin(H.t * Math.PI) * .1; me.z = lerp(H.z, me.z, e); if (H.t >= 1) me.hop = null; }
 function trunkMove(dt) {
@@ -131,13 +136,15 @@ function trunkMove(dt) {
   let iz = 0, ix = 0; if (!invOpen && !ui.paused) { iz = (KEY.KeyW || KEY.ArrowUp ? 1 : 0) - (KEY.KeyS || KEY.ArrowDown ? 1 : 0); ix = (KEY.KeyD || KEY.ArrowRight ? 1 : 0) - (KEY.KeyA || KEY.ArrowLeft ? 1 : 0); }
   const jump = KEY.Space && !KEY._jl; me.steep = false;
   if (me.mode === 'perch') {
-    trunkAt(t, t.h, _tk); me.x = _tk.x; me.z = _tk.z; me.y = t.y + t.h; me.ry = CAM.yaw; me.anim = 'sit'; me.sit = true; me.moving = false; me.hun = Math.min(60, me.hun); me.sta = Math.min(mx, me.sta + 8 * dt); trunkHopMove(dt);
+    trunkAt(t, t.h, _tk); me.x = _tk.x; me.z = _tk.z; me.y = t.y + perchTop(t); for (const q of OTH.values()) if (q.a === 'sit' && Math.abs(q.y - me.y) < 1 && Math.hypot(q.x - me.x, q.z - me.z) < .6 && String(q.n) + q.c > String(ME.id)) { me.x += .75; break; } me.ry = CAM.yaw; me.anim = 'sit'; me.sit = true; me.moving = false; me.hun = Math.min(60, me.hun); me.sta = Math.min(mx, me.sta + 8 * dt); trunkHopMove(dt);
     if (iz < 0 && !me.hop) { me.mode = 'trunk'; me.treeH = t.h - .15; me.treeV = 0; me.trunkA = CAM.yaw + Math.PI; trunkHop(.45); }
   } else {
     if (me.hop) iz = ix = 0;
     // pull with the arms, push with the legs: the speed pulses with the reaching; holding S lets go into a slide
     const an = me.g && me.g.userData.an, beat = an ? 1 - .38 * Math.cos((an.P || 0) * Math.PI * 4) : 1, want = iz > 0 ? 1.55 * climbSpeed() * beat : iz < 0 ? -3.3 : 0; me.treeV = (me.treeV || 0) + (want - (me.treeV || 0)) * damp(iz < 0 ? 5 : 14, dt);
-    trunkAt(t, Math.max(0, me.treeH), _tk); const da = -ix * .95 * dt / Math.max(.45, _tk.r + TRUNK_GAP); me.trunkA += da; me.treeH += me.treeV * dt; me.moving = !!(iz || ix); if (me.boost <= 0) me.sta -= (iz > 0 ? 3 : ix ? 1.8 : iz < 0 ? .9 : .5) * climbCost() * dt; trunkFace(dt, da);
+    trunkAt(t, Math.max(0, me.treeH), _tk); const da = -ix * .95 * dt / Math.max(.45, _tk.r + TRUNK_GAP); me.trunkA += da; me.treeH += me.treeV * dt;
+    for (const q of OTH.values()) if (q.a === 'tree' && Math.hypot(q.x - me.x, q.z - me.z) < 1.1) { const dy = q.y - (t.y + me.treeH); if (dy > 0 && dy < 1.75 && me.treeV > 0) { me.treeH -= me.treeV * dt; me.treeV = 0; } else if (dy <= 0 && dy > -1.75 && me.treeV < 0) { me.treeH -= me.treeV * dt; me.treeV = 0; } }      // one above the other, not one inside the other
+    me.moving = !!(iz || ix); if (me.boost <= 0) me.sta -= (iz > 0 ? 3 : ix ? 1.8 : iz < 0 ? .9 : .5) * climbCost() * dt; trunkFace(dt, da);
     trunkAt(t, Math.max(0, me.treeH), _tk); const r = _tk.r + TRUNK_GAP; me.x = _tk.x + Math.sin(me.trunkA) * r; me.z = _tk.z + Math.cos(me.trunkA) * r; me.y = t.y + me.treeH; me.ry = me.trunkA + Math.PI; me.anim = 'tree'; const ground = getH(me.x, me.z); trunkHopMove(dt);
     if (me.treeH >= t.h) { me.mode = 'perch'; trunkHop(.5); sfx('ok'); hint('h_perch'); return; }
     if (!me.hop && (me.treeH <= .05 || (iz < 0 && me.y <= ground))) { if (me.treeV < -2) { sfx('step'); dust(me.x, ground + .1, me.z, 6, dustColor(me.x, me.z), { s: .16, sp: 1.2, up: .5, life: .6, a: .5 }); } me.mode = ''; me.x = _tk.x + Math.sin(me.trunkA) * (r + .25); me.z = _tk.z + Math.cos(me.trunkA) * (r + .25); me.y = getH(me.x, me.z); return; }
@@ -159,7 +166,7 @@ function aimDir() { const p = CAM.pitch - (FP() ? 0 : .12); return new THREE.Vec
 function rayGround(from, d, max) { const q = new THREE.Vector3(); for (let t = 1; t < max; t += .25) { q.copy(from).addScaledVector(d, t); if (q.y <= getH(q.x, q.z)) { for (let k = 0; k < 5; k++) { q.addScaledVector(d, -.05); if (q.y > getH(q.x, q.z)) break; } q.y = getH(q.x, q.z); return q; } } return null; }
 function attack(t) {
   const me = ME, d = ITEMS[t] || {}; if (me.punch > 0 || me.steep || me.air) return; if (me.sta < 6) return hint('t_tired');
-  me.sta -= 6; me.atk = WEAPON_ANIM[t] || 'punch'; me.punch = .46; sfx('whoosh'); const si = skelNear(me.x, me.y, me.z, d.reach || 2.9); if (si >= 0) { const v = SKV[si]; me.ry = Math.atan2(v.x - me.x, v.z - me.z); setTimeout(() => act({ k: 'hit', i: si, w: t || '' }), 170); }
+  me.sta -= 6; me.atk = WEAPON_ANIM[t] || 'punch'; me.punch = .46; sfx('whoosh'); const si = skelNear(me.x, me.y, me.z, d.reach || 2.9); if (si >= 0) { const v = SKV[si]; me.ry = Math.atan2(v.x - me.x, v.z - me.z); setTimeout(() => act({ k: 'hit', i: si, w: t || '' }), 170); } else preyStrike(t);
 }
 function towTarget() {                           // the best teammate to throw the rope to: below me or in trouble, preferably where I look
   let b = null, bs = -1e9; const a = aimDir(); for (const { id, o } of teammates()) { const dx = o.x - ME.x, dy = o.y - ME.y, dz = o.z - ME.z, d = Math.hypot(dx, dy, dz); if (d > TOW_LEN - 1 || d < 1.5 || dy > 1.5) continue; if (!(dy < -1 || o.k || o.a === 'climb' || o.a === 'slide' || o.a === 'swim')) continue; const sc = (dx * a.x + dy * a.y + dz * a.z) / d * 8 - d * .2; if (sc > bs) { bs = sc; b = { id, o }; } } return b;
@@ -203,8 +210,9 @@ const PINGS = [], MARKS = [];
 function pingSprite(ic, name, hex) { const g = new THREE.Group(), s = labelSprite(ic, '#fff'); s.scale.set(3.6, .9, 1); s.position.y = 2.1; g.add(s); if (name) { const n = labelSprite(name, hex || '#ffe9a8'); n.scale.set(2, .5, 1); n.position.y = 1.4; g.add(n); } const r = new THREE.Mesh(new THREE.TorusGeometry(.7, .05, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffd34d, fog: false, transparent: true, opacity: .9 })); r.rotation.x = Math.PI / 2; r.position.y = .15; g.add(r); g.userData.r = r; return g; }
 function doPing() { const o = eyePos(), d = aimDir(), h = rayGround(o, d, 160); if (!h) return; let ic = '👇'; if (skelNear(h.x, h.y, h.z, 5) >= 0) ic = '💀'; else if (L.bags.some((b, i) => !WS.chests['bag' + i] && dist2(b.x, b.z, h.x, h.z) < 4)) ic = '🧳'; else if (h.y - ME.y > 6) ic = '⛰️'; act({ k: 'ping', ic, x: +h.x.toFixed(1), y: +h.y.toFixed(1), z: +h.z.toFixed(1) }); }
 function onGearEv(e) {
+  if (e.k === 'beast') { onBeast(e); return true; }
   if (e.k === 'proj') { const m = new THREE.Mesh(baked(e.w === 'bomb' ? 'it_bomb' : 'stone'), vcMat); m.castShadow = true; m.position.set(e.x, e.y, e.z); worldG.add(m); PROJ.push(Object.assign({}, e, { m, t: 0 })); return true; }
-  if (e.k === 'boom') { boom(e.x, e.y, e.z); for (const p of PROJ) if (p.id === e.id) p.t = 99; return true; }
+  if (e.k === 'boom') { boom(e.x, e.y, e.z); for (const p of PROJ) if (p.id === e.id) { p.t = 99; if (p.o === ME.id) preyBoom(e.x, e.y, e.z); } return true; }
   if (e.k === 'spark') { dust(e.x, e.y, e.z, 7, 0xfff1c8, { s: .13, sp: 2.4, life: .35 }); for (const p of PROJ) if (p.id === e.id) p.t = 99; if (e.hit) sfx('bonk'); return true; }
   if (e.k === 'hitfx') { const v = SKV[e.i]; if (v) { v.flash = .18; dust(v.x, v.y + 1.8, v.z, 9, 0xfff6dc, { s: .15, sp: 2.6, up: 1.6, life: .45 }); if (Math.hypot(v.x - ME.x, v.z - ME.z) < 6) CAM.shake = Math.max(CAM.shake || 0, .25); } return true; }
   if (e.k === 'ping') { const g = pingSprite(e.ic, e.n); g.position.set(e.x, e.y, e.z); scene.add(g); PINGS.push({ g, t: 7 }); while (PINGS.length > 8) scene.remove(PINGS.shift().g); sfx('pick'); return true; }
@@ -218,7 +226,7 @@ function doEmote(i) { ME.emote = { a: EMOTES[i], t: EMOTES[i] === 'dance' ? 5 : 
 // every frame: ropes, projectiles, markers, canopies, dust
 let stepT = 0, aimM = null, aimT = 0, aimH = null; const HOOKV = [];
 function updateGear(dt) {
-  for (let i = PROJ.length - 1; i >= 0; i--) { const p = PROJ[i], end = p.t > 90 || projStep(p, dt); p.m.position.set(p.x, p.y, p.z); p.m.rotation.x += dt * 11; if (p.w === 'bomb') dust(p.x, p.y + .2, p.z, 1, 0xffc26a, { s: .1, sp: .2, life: .3 }); if (end) { worldG.remove(p.m); PROJ.splice(i, 1); } }
+  for (let i = PROJ.length - 1; i >= 0; i--) { const p = PROJ[i], x0 = p.x, y0 = p.y, z0 = p.z; let end = p.t > 90 || projStep(p, dt); if (p.o === ME.id && p.w !== 'bomb' && p.t < 90) { const b = preyOnPath(x0, y0, z0, p.x, p.y, p.z); if (b >= 0) { preyHit(b, p.q > .85 ? 2 : 1, x0, z0); end = true; } } p.m.position.set(p.x, p.y, p.z); p.m.rotation.x += dt * 11; if (p.w === 'bomb') dust(p.x, p.y + .2, p.z, 1, 0xffc26a, { s: .1, sp: .2, life: .3 }); if (end) { worldG.remove(p.m); PROJ.splice(i, 1); } }
   for (let i = PINGS.length - 1; i >= 0; i--) { const p = PINGS[i]; p.t -= dt; const d = p.g.position.distanceTo(camera.position), k = clamp(d / 11, 1, 7); p.g.scale.setScalar(k); p.g.userData.r.scale.setScalar(1 + Math.sin(GFX.t * 5) * .18); if (p.t <= 0 || (p.bag != null && WS && WS.chests['bag' + p.bag])) { scene.remove(p.g); PINGS.splice(i, 1); } }
   // ropes held between players and the grappling hook line
   for (const [a, b] of TOW) { const A_ = who(a), B_ = who(b); if (!A_ || !B_) continue; const pa = a === ME.id && FP() ? eyePos().add(new THREE.Vector3(Math.sin(CAM.yaw) * .55, -.5, Math.cos(CAM.yaw) * .55)) : handPos(A_), pb = b === ME.id && FP() ? eyePos().add(new THREE.Vector3(Math.sin(CAM.yaw) * .4, -.75, Math.cos(CAM.yaw) * .4)) : handPos(B_, .85), hl = a === ME.id ? ME.hauling : A_.f & 4; ropeLive('t' + b, pa, pb, hl ? .08 : Math.min(1.6, pa.distanceTo(pb) * .12)); }
@@ -259,13 +267,14 @@ function gearHostAct(pid, a, st) {               // true = handled
     case 'unline': { const i = W.lines.findIndex(l => l.id === a.id); if (i < 0) return true; W.lines.splice(i, 1); hostEv(pid, { k: 'got', it: 'rope' }); Host.dirty = true; return true; }
     case 'fruit': if (W.picked[a.key] || !['coconut', 'banana'].includes(a.it)) return true; W.picked[a.key] = 1; hostEv(pid, { k: 'got', it: a.it }); Host.dirty = true; return true;
     case 'scout': { if (W.scouted[a.key]) return true; W.scouted[a.key] = 1; Host.dirty = true; const l = []; L.bags.forEach((b, i) => { if (!W.chests['bag' + i] && dist2(b.x, b.z, a.x, a.z) < 85) l.push(i); }); hostToast(l.length ? 't_scout' : 't_scout0', [name(pid), l.length]); if (l.length) hostEv('*', { k: 'marks', l }); return true; }
+    case 'beast': beastHostAct(pid, a); return true;
     case 'heal': hostEv(a.to, { k: 'heal', by: name(pid) }); return true;
     case 'ping': hostEv('*', { k: 'ping', ic: String(a.ic).slice(0, 4), n: name(pid), x: +a.x, y: +a.y, z: +a.z }); return true;
-    case 'shoot': { const p = { id: ++Host.projId, w: a.w === 'bomb' ? 'bomb' : 'sling', x: +a.x, y: +a.y, z: +a.z, vx: +a.vx, vy: +a.vy, vz: +a.vz, q: +a.q || 0, t: 0 }; Host.proj.push(p); hostEv('*', Object.assign({ k: 'proj' }, p)); return true; }
+    case 'shoot': { const p = { id: ++Host.projId, w: a.w === 'bomb' ? 'bomb' : 'sling', x: +a.x, y: +a.y, z: +a.z, vx: +a.vx, vy: +a.vy, vz: +a.vz, q: +a.q || 0, t: 0, o: pid }; Host.proj.push(p); hostEv('*', Object.assign({ k: 'proj' }, p)); return true; }
   }
   return false;
 }
-function gearHostInit() { Host.tow = []; Host.proj = []; Host.projId = 0; }
+function gearHostInit() { Host.tow = []; Host.proj = []; Host.projId = 0; Host.prey = {}; }
 function gearHostTick(dt, P) {
   Host.tow = Host.tow.filter(([a, b]) => { const A_ = P.find(p => p.i === a), B_ = P.find(p => p.i === b); if (!A_ || !B_ || A_.k) return false; const d = Math.hypot(A_.x - B_.x, A_.y - B_.y, A_.z - B_.z); if (d > TOW_LEN + 4) return false; if (d < 1.9 && Math.abs(A_.y - B_.y) < 1.4) { hostToast('t_towed', [name(a), name(b)]); hostEv('*', { k: 'sfx', s: 'ok' }); return false; } return true; });
   for (let i = Host.proj.length - 1; i >= 0; i--) {
