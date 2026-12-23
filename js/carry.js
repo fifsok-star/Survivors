@@ -13,7 +13,7 @@ function logFree(g, x, z) {                      // nearest place at the log nob
 function logPair(men, dx, dz) {                  // the two people at the ends, ordered along the log
   let a = men[0], b = men[1] || men[0], m = -1; for (let i = 0; i < men.length; i++) for (let j = i + 1; j < men.length; j++) { const d = Math.hypot(men[i].x - men[j].x, men[i].z - men[j].z); if (d > m) { m = d; a = men[i]; b = men[j]; } } return (b.x - a.x) * dx + (b.z - a.z) * dz < 0 ? [b, a] : [a, b];
 }
-function logGrab(g, f) { act({ k: 'log', id: g.id }); ME.logS = f.i; ME.logT = 0; ME.cf = 0; sfx('step'); }
+function logGrab(g, f) { act({ k: 'log', id: g.id }); ME.logS = f.i; ME.logT = 0; ME.carT = 0; ME.cf = 0; sfx('step'); }
 // ---- me, waiting at my end for the others: squat with both hands on the wood
 function carryWait(n, dt, g) { const S = logSlots(g), s = S[ME.logS] || S[0], k = Math.min(1, dt * 9), p = logPerp(g); n.x = ME.x + (s.x - ME.x) * k; n.z = ME.z + (s.z - ME.z) * k; ME.ry = Math.atan2(-p[0], -p[1]); ME.cf = 0; ME.logT = (ME.logT || 0) + dt; if (ME.logT < .5) { CAM.yaw += angTo(CAM.yaw, ME.ry) * Math.min(1, dt * 9); if (FP()) CAM.pitch += (.72 - CAM.pitch) * Math.min(1, dt * 7); } }
 // ---- me, under the log
@@ -26,7 +26,8 @@ function carryHold(n, dt, g, wx, wz, moving) {
   for (let t = -over; t <= l + over; t += .7) { const q = { x: A.x + dx * t + ox, z: A.z + dz * t + oz }, x0 = q.x, z0 = q.z; collide(q, LOG_R, me.y + .8); const w = mine < 0 ? .4 : clamp(mine ? t / l : 1 - t / l, .12, 1), c = Math.hypot(q.x - x0, q.z - z0) * w; if (c > m) { m = c; px = (q.x - x0) * w; pz = (q.z - z0) * w; } }
   n.x += px; n.z += pz;
   // walk along the log, forwards or backwards or sideways, but always shoulder to the wood
-  const along = moving ? wx * dx + wz * dz : 0; if (!me.cf) { const f = Math.sin(CAM.yaw) * dx + Math.cos(CAM.yaw) * dz; me.cf = f < 0 ? -1 : 1; } if (along * me.cf < -.6) me.cf = -me.cf; me.ry = Math.atan2(dx * me.cf, dz * me.cf);
+  const along = moving ? wx * dx + wz * dz : 0; if (!me.cf) { me.cf = dz < 0 ? -1 : 1; }      // everybody starts facing up the island if (along * me.cf < -.6) me.cf = -me.cf; me.ry = Math.atan2(dx * me.cf, dz * me.cf);
+  me.carT = (me.carT || 0) + dt; if (me.carT < .65) { CAM.yaw += angTo(CAM.yaw, me.ry) * Math.min(1, dt * 10); if (FP()) CAM.pitch += (.08 - CAM.pitch) * Math.min(1, dt * 8); }      // look where we go, not at the bark
 }
 // ---- the log on the screen
 function viewLog(g, m, dt) {
