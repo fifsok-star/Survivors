@@ -26,7 +26,8 @@ function carryHold(n, dt, g, wx, wz, moving) {
   for (let t = -over; t <= l + over; t += .7) { const q = { x: A.x + dx * t + ox, z: A.z + dz * t + oz }, x0 = q.x, z0 = q.z; collide(q, LOG_R, me.y + .8); const w = mine < 0 ? .4 : clamp(mine ? t / l : 1 - t / l, .12, 1), c = Math.hypot(q.x - x0, q.z - z0) * w; if (c > m) { m = c; px = (q.x - x0) * w; pz = (q.z - z0) * w; } }
   n.x += px; n.z += pz;
   // walk along the log, forwards or backwards or sideways, but always shoulder to the wood
-  const along = moving ? wx * dx + wz * dz : 0; if (!me.cf) { me.cf = dz < 0 ? -1 : 1; }      // everybody starts facing up the island if (along * me.cf < -.6) me.cf = -me.cf; me.ry = Math.atan2(dx * me.cf, dz * me.cf);
+  const along = moving ? wx * dx + wz * dz : 0; if (!me.cf) { me.cf = dz < 0 ? -1 : 1; }      // everybody starts facing up the island
+  if (along * me.cf < -.6) me.cf = -me.cf; me.ry = Math.atan2(dx * me.cf, dz * me.cf);
   me.carT = (me.carT || 0) + dt; if (me.carT < .65) { CAM.yaw += angTo(CAM.yaw, me.ry) * Math.min(1, dt * 10); if (FP()) CAM.pitch += (.08 - CAM.pitch) * Math.min(1, dt * 8); }      // look where we go, not at the bark
 }
 // ---- the log on the screen

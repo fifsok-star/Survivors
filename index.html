@@ -147,7 +147,7 @@ h2{margin:4px 0 8px;font-size:22px}h3{margin:6px 0;font-size:16px}
 <script>
 // the published game runs from the packed build; ?dev=1 (or a local server) runs the readable sources
 (function () {
-  window.BV = '05c97905'; // version of this build, written by tools/build.js so browsers never mix old and new files
+  window.BV = '7958c587'; // version of this build, written by tools/build.js so browsers never mix old and new files
   var q = location.search, dev = /[?&]dev=1/.test(q) || (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !/[?&]pak=1/.test(q));
   var f = dev ? ['i18n', 'world', 'lap', 'gfx', 'look', 'anim', 'net', 'host', 'skel', 'wild', 'carry', 'intro', 'fp', 'game', 'gear', 'use', 'map', 'ui'].map(function (n) { return 'js/' + n + '.js'; }) : ['game.pak.js?v=' + BV];
   f.forEach(function (x) { document.write('<script src="' + x + '"><\/script>'); });
