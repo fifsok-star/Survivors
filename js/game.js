@@ -1,7 +1,7 @@
 // Survivors - client: player, camera, interactions, HUD, menus, main loop.
 'use strict';
 const $ = id => document.getElementById(id);
-const SET = Object.assign({ sens: 50, invY: 0, fov: 70, shadows: 2, bright: 50, quality: 2, dist: 2, vol: 70, fps: 0, fx: 1 }, JSON.parse(localStorage.getItem('survivors-set') || '{}'));
+const SET = Object.assign({ sens: 50, invY: 0, fov: 70, shadows: 2, bright: 50, quality: 2, dist: 2, vol: 70, fps: 0, fx: 1, lap: 0 }, JSON.parse(localStorage.getItem('survivors-set') || '{}'));
 const SAVE = Object.assign({ name: '', ch: 0, lang: '', code: '' }, JSON.parse(localStorage.getItem('survivors') || '{}'));
 const saveAll = () => { try { localStorage.setItem('survivors-set', JSON.stringify(SET)); localStorage.setItem('survivors', JSON.stringify(SAVE)); } catch (e) { } };
 let WS = null, phase = 'load', lobby = { players: [], started: false }, myIdx = 0;
@@ -533,7 +533,7 @@ function frame(now) {
   } else {
     menuCamera(GFX.t); updateMood(-20, dt, L.plane.x, L.plane.y, L.plane.z); updateAnimals(dt, []);
   }
-  cullChunks(); updateLook(dt);
+  if (SET.lap) lapFrame(dt); cullChunks(); updateLook(dt);
   renderLook();
   if (SET.fps) { fpsN++; fpsT += dt; if (fpsT > .5) { $('fps').textContent = Math.round(fpsN / fpsT) + ' FPS'; fpsN = 0; fpsT = 0; } }
 }

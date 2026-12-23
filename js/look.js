@@ -38,6 +38,9 @@ function terrainMaterial() {
     s.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP=position; vWN=normal;');
     s.fragmentShader = ('varying vec3 vWP; varying vec3 vWN; float tBump; vec3 tFac;\n' + NOISE_GLSL + '\n' + s.fragmentShader).replace('#include <color_fragment>', `#include <color_fragment>
  { float dist=length(vViewPosition), near=1.-smoothstep(18.,70.,dist), mid=1.-smoothstep(70.,260.,dist);
+   #ifdef LITE
+   near=0.; mid=min(mid,.3);
+   #endif
    float steep=1.-smoothstep(.62,.8,normalize(vWN).y);
    float big=ln3(vWP*vec3(.16,.22,.16)), med=ln3(vWP*vec3(.9,1.5,.9)), fin=near>0.?ln3(vWP*4.3):.5;
    // rock: big and small chiselled facets, faint layers
@@ -83,7 +86,7 @@ function lookTargets() {
   LOOK.rt = new THREE.WebGLMultisampleRenderTarget(w, h, o); LOOK.rt.samples = 4; LOOK.rt.texture.encoding = THREE.sRGBEncoding; LOOK.b1 = s(4); LOOK.b2 = s(4); LOOK.r1 = s(4);
 }
 function renderLook() {
-  if (!SET.fx || !renderer.capabilities.isWebGL2) { renderer.render(scene, camera); return; }
+  if (!SET.fx || SET.lap > 1 || !renderer.capabilities.isWebGL2) { renderer.render(scene, camera); return; }
   if (!LOOK.post) buildPost(); lookTargets(); const P = LOOK.post, sh = renderer.shadowMap.autoUpdate;
   renderer.setRenderTarget(LOOK.rt); renderer.render(scene, camera);
   renderer.shadowMap.autoUpdate = false;

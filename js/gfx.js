@@ -22,13 +22,13 @@ function initRenderer(canvas) {
 }
 function resizeRenderer() {
   const q = [.6, .8, 1, 1.25][SET.quality] || 1;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * q);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, [2, 1.5, 1][SET.lap]) * q * (SET.lap ? LAP.res : 1));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / window.innerHeight; camera.fov = SET.fov; camera.updateProjectionMatrix();
 }
 function applyGfxSettings() {
   renderer.shadowMap.enabled = SET.shadows > 0; sun.castShadow = SET.shadows > 0;
-  const ms = SET.shadows > 1 ? 2048 : 1024;
+  lapApply(); const ms = SET.shadows > 1 && !SET.lap ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   renderer.toneMappingExposure = .55 + SET.bright / 100 * .9;
   camera.far = [500, 800, 1200, 1800][SET.dist] || 1200;
@@ -151,7 +151,7 @@ function buildTerrain() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals();
   terrainMesh = new THREE.Mesh(g, GFX.terrMat || (GFX.terrMat = terrainMaterial()));
-  terrainMesh.receiveShadow = true; worldG.add(terrainMesh);
+  terrainMesh.receiveShadow = true; worldG.add(terrainMesh); LAP.tiles.length = 0; lapTerrain();
 }
 
 // ---------------------------------------------------------------- water + sky
@@ -211,6 +211,7 @@ function updateMood(z, dt, px, py, pz) {
   sun.target.position.set(px, py, pz); sun.position.set(px + d.x * 120, py + d.y * 120, pz + d.z * 120);
   skyMesh.position.copy(camera.position);
   for (const m of [waterMat, ...streamMats]) { m.uniforms.uT.value = GFX.t; m.uniforms.uFog.value.copy(scene.fog.color); m.uniforms.uFogD.value = scene.fog.density; }
+  if (SET.lap) lapFar();
   for (const c of clouds) { c.position.x += c.userData.v * dt; if (c.position.x > 800) c.position.x = -800; }
 }
 
@@ -218,8 +219,8 @@ function updateMood(z, dt, px, py, pz) {
 const SWAY_S = new Set(['grass', 'fern', 'flower_a', 'flower_b', 'flower_c', 'bush', 'banana_plant']), SWAY_T = new Set(['palm_a', 'palm_b', 'jtree_a', 'jtree_b', 'jtree_c', 'pine', 'pine_snow']);
 function instanced(name, list, dbl) {            // list: [x,y,z,ry,s]
   if (!list.length) return;
-  const chunks = new Map();
-  for (const it of list) { const k = Math.floor(it[2] / 70); if (!chunks.has(k)) chunks.set(k, []); chunks.get(k).push(it); }
+  const chunks = new Map(), lap = SET.lap; if (!LAP.building) LAP.veg.push([name, list, dbl]);
+  for (const it of list) { const k = lap ? Math.floor(it[0] / 48) + ',' + Math.floor(it[2] / 48) : Math.floor(it[2] / 70); if (!chunks.has(k)) chunks.set(k, []); chunks.get(k).push(it); }
   const d = new THREE.Object3D();
   for (const arr of chunks.values()) {
     const m = new THREE.InstancedMesh(baked(name), dbl ? vcMat2 : SWAY_S.has(name) ? vcGrass : SWAY_T.has(name) ? vcTree : vcMat, arr.length);
@@ -228,13 +229,13 @@ function instanced(name, list, dbl) {            // list: [x,y,z,ry,s]
     m.geometry.computeBoundingSphere(); m.frustumCulled = false; worldG.add(m);
     // manual chunk culling sphere
     let cx = 0, cy = 0, cz = 0; arr.forEach(it => { cx += it[0]; cy += it[1]; cz += it[2]; }); cx /= arr.length; cy /= arr.length; cz /= arr.length;
-    let rr = 0; arr.forEach(it => rr = Math.max(rr, Math.hypot(it[0] - cx, it[1] - cy, it[2] - cz))); m.userData.cs = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), rr + 14);
+    let rr = 0; arr.forEach(it => rr = Math.max(rr, Math.hypot(it[0] - cx, it[1] - cy, it[2] - cz))); m.userData.cs = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), rr + 14); m.userData.cast = m.castShadow; m.userData.cls = LAP_SMALL.has(name) ? 0 : LAP_BIG.has(name) ? 2 : 1;
     GFX.chunks.push(m);
   }
 }
 GFX.chunks = [];
 const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4();
-function cullChunks() { _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm); for (const m of GFX.chunks) m.visible = _fr.intersectsSphere(m.userData.cs); }
+function cullChunks() { if (SET.lap) return lapCull(); _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm); for (const m of GFX.chunks) m.visible = _fr.intersectsSphere(m.userData.cs); }
 function nearHazard(x, z, m) { for (const o of LAVA) if (dist2(x, z, o.x, o.z) < o.r + m) return true; for (const o of OASES) if (dist2(x, z, o.x, o.z) < o.r + m) return true; for (const v of VENTS) if (dist2(x, z, v.x, v.z) < 2 + m) return true; for (const b of L.bags) if (dist2(x, z, b.x, b.z) < 1.2 + m * .4) return true; return false; }
 function nearStation(x, z, r) {
   const pts = [L.plane, L.tail, L.wing, L.lookout, L.gate, L.vault, L.tree, L.radio, L.heli, L.leverChest, L.tablet, ...L.camps, ...L.totems, ...L.plates, ...L.logs, ...L.stakes, ...L.levers, ...L.digs, ...L.crates, ...L.pitChests];
@@ -390,7 +391,7 @@ function buildAnimals() {
 function updateAnimals(dt, players) {
   for (const a of GFX.animals) {
     a.t += dt; const o = a.o;
-    if (Math.abs(a.z - camera.position.z) > 170 && a.kind !== 'gull') { o.visible = false; continue; } o.visible = true;
+    if (Math.abs(a.z - camera.position.z) > (SET.lap ? 75 : 170) && a.kind !== 'gull') { o.visible = false; continue; } o.visible = true;
     if (a.kind === 'gull' || a.kind === 'parrot') {
       const ang = a.t * a.sp; a.x = a.cx + Math.sin(ang) * a.rad; a.z = a.cz + Math.cos(ang) * a.rad * .7; a.y = getH(a.cx, a.cz) + a.h + Math.sin(a.t * .7) * 2;
       o.position.set(a.x, Math.max(a.y, 6), a.z); o.rotation.y = ang + Math.PI / 2 + (a.kind === 'parrot' ? 0 : 0); const f = Math.sin(a.t * (a.kind === 'gull' ? 5 : 14)) * .7;
@@ -424,6 +425,7 @@ function updateAnimals(dt, players) {
 let waterTex = null;
 function clearWorld() {
   for (const c of worldG.children.slice()) { worldG.remove(c); if (c.isInstancedMesh) c.dispose(); }
+  LAP.veg.length = 0; for (const t of LAP.tiles) t.geometry.dispose(); LAP.tiles.length = 0;
   if (terrainMesh) { terrainMesh.geometry.dispose(); terrainMesh = null; }
   TRUNK.grid.clear(); TRUNK.all.length = 0; GFX.colGrid.clear(); GFX.chunks.length = 0; GFX.animals.length = 0; GFX.fires.length = 0; streamMats.length = 0;
 }

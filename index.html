@@ -120,6 +120,7 @@ h2{margin:4px 0 8px;font-size:22px}h3{margin:6px 0;font-size:16px}
     <label data-i18n="s_inv"></label><input id="s_inv" type="checkbox">
     <label data-i18n="s_fov"></label><input id="s_fov" type="range" min="50" max="100">
     <label data-i18n="s_shadows"></label><select id="s_shadows"><option value="0" data-i18n="s_off"></option><option value="1" data-i18n="s_low"></option><option value="2" data-i18n="s_high"></option></select>
+    <label data-i18n="s_lap"></label><select id="s_lap"><option value="0" data-i18n="s_off"></option><option value="1" data-i18n="s_lap1"></option><option value="2" data-i18n="s_lap2"></option></select>
     <label data-i18n="s_fx"></label><input id="s_fx" type="checkbox">
     <label data-i18n="s_bright"></label><input id="s_bright" type="range" min="0" max="100">
     <label data-i18n="s_quality"></label><select id="s_quality"><option value="0" data-i18n="s_q0"></option><option value="1" data-i18n="s_q1"></option><option value="2" data-i18n="s_q2"></option><option value="3" data-i18n="s_q3"></option></select>
@@ -140,7 +141,7 @@ h2{margin:4px 0 8px;font-size:22px}h3{margin:6px 0;font-size:16px}
 // the published game runs from the packed build; ?dev=1 (or a local server) runs the readable sources
 (function () {
   var q = location.search, dev = /[?&]dev=1/.test(q) || (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !/[?&]pak=1/.test(q));
-  var f = dev ? ['i18n', 'world', 'gfx', 'look', 'anim', 'net', 'host', 'skel', 'intro', 'fp', 'game', 'gear', 'ui'].map(function (n) { return 'js/' + n + '.js'; }) : ['game.pak.js'];
+  var f = dev ? ['i18n', 'world', 'lap', 'gfx', 'look', 'anim', 'net', 'host', 'skel', 'intro', 'fp', 'game', 'gear', 'ui'].map(function (n) { return 'js/' + n + '.js'; }) : ['game.pak.js'];
   f.forEach(function (x) { document.write('<script src="' + x + '"><\/script>'); });
 })();
 </script>

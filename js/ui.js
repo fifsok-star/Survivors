@@ -50,7 +50,7 @@ function leave() { Net.close(); phase = 'menu'; WS = null; OTH.forEach(o => scen
 function bindSettings() {
   const R = (id, key, after) => { const el = $(id); if (el.type === 'checkbox') el.checked = !!SET[key]; else el.value = SET[key]; el.oninput = el.onchange = () => { SET[key] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : +el.value; saveAll(); after && after(); }; };
   if (SET.view == null) SET.view = 0; R('s_view', 'view'); R('s_sens', 'sens'); R('s_inv', 'invY'); R('s_fov', 'fov', applyGfxSettings); R('s_shadows', 'shadows', applyGfxSettings); R('s_bright', 'bright', applyGfxSettings); R('s_quality', 'quality', applyGfxSettings); R('s_dist', 'dist', applyGfxSettings);
-  R('s_fx', 'fx'); R('s_vol', 'vol', () => { if (master) master.gain.value = SET.vol / 100; }); R('s_fps', 'fps', () => { $('fps').style.display = SET.fps ? 'block' : 'none'; });
+  R('s_lap', 'lap', () => { LAP.res = 1; applyGfxSettings(); }); R('s_fx', 'fx'); R('s_vol', 'vol', () => { if (master) master.gain.value = SET.vol / 100; }); R('s_fps', 'fps', () => { $('fps').style.display = SET.fps ? 'block' : 'none'; });
   $('fps').style.display = SET.fps ? 'block' : 'none';
   const ls = $('lang'); ls.innerHTML = Object.keys(LANGS).map(k => `<option value="${k}">${LANGS[k]}</option>`).join(''); ls.value = LANG;
   ls.onchange = () => { SAVE.lang = ls.value; saveAll(); setLang(ls.value); charGrid($('charsMenu')); charGrid($('charsLobby')); if (lobby.players.length) onLobby(lobby); drawInv(); $('howText').textContent = T('how_text'); };
