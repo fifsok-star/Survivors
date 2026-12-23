@@ -65,9 +65,10 @@ function animChar(g, st, dt, speed, moving) {
   let dx = G.x - A.x, dy = G.y - A.y, dz = G.z - A.z; if (Math.hypot(dx, dy, dz) > 4) dx = dy = dz = 0;
   const kv = damp(12, dt), sp = Math.hypot(dx, dz) / dt; A.spd += (Math.min(sp, 12) - A.spd) * kv; const vy0 = A.vy; A.vy += (clamp(dy / dt, -40, 40) - A.vy) * damp(18, dt);
   let dr = g.rotation.y - A.ry; while (dr > Math.PI) dr -= 6.2832; while (dr < -Math.PI) dr += 6.2832; A.turn += (clamp(dr / dt, -8, 8) - A.turn) * damp(8, dt); A.x = G.x; A.y = G.y; A.z = G.z; A.ry = g.rotation.y;
+  { const m = Math.hypot(dx, dz) || 1, on = m > .004; A.fd = (A.fd == null ? 1 : A.fd) + ((on ? (dx * Math.sin(g.rotation.y) + dz * Math.cos(g.rotation.y)) / m : 1) - (A.fd == null ? 1 : A.fd)) * damp(10, dt); A.sd = (A.sd || 0) + ((on ? (dx * Math.cos(g.rotation.y) - dz * Math.sin(g.rotation.y)) / m : 0) - (A.sd || 0)) * damp(10, dt); }      // which way the feet go: forwards, back, sideways
   const airy = st === 'air' || st === 'glide' || st === 'slide' || st === 'hang'; if (!airy && (A.prev === 'air' || A.prev === 'glide') && A.t <= dt * 1.5) A.lv = clamp(-vy0 / 9, .25, 1.5) * 5.5;
   A.lv += (-A.land * 160 - A.lv * 15) * dt; A.land = clamp(A.land + A.lv * dt, -.12, 1);              // landing: a damped spring squashes the body
-  const k = damp(15, dt), walk = st === 'walk' || st === 'run' || st === 'carry', ground = walk || ['idle', 'saw', 'pull', 'haul', 'punch', 'swing', 'thrust', 'throw', 'wave', 'cheer', 'point', 'dance', 'draw', 'cock', 'eat', 'drink', 'heal', 'hammer', 'flare'].includes(st) || (st === 'idle');
+  const k = damp(15, dt), walk = st === 'walk' || st === 'run' || st === 'carry', ground = walk || ['lift', 'grab', 'idle', 'saw', 'pull', 'haul', 'punch', 'swing', 'thrust', 'throw', 'wave', 'cheer', 'point', 'dance', 'draw', 'cock', 'eat', 'drink', 'heal', 'hammer', 'flare'].includes(st) || (st === 'idle');
   animFace(g, st, dt, A, u.tired); const tired = u.tired ? 1 : 0, cs = Math.cos(g.rotation.y), sn = Math.sin(g.rotation.y); u.ph += dt * (walk ? clamp(A.spd * 3.1, 4, 21) : st === 'swim' ? 5.5 : st === 'haul' ? 5 : st === 'saw' ? 8 : 1.6 + tired);
   const ph = u.ph, s = Math.sin(ph), c = Math.cos(ph), br = Math.sin(GFX.t * (1.7 + tired * 3) + u.ph * .02);
   let bx = 0, bz = 0, ox = 0, oy = 0, oz = 0, hy = u.hipY, hx = 0, hr = [0, 0, 0], tr = [.02 + br * .015, 0, 0], hd = [0, 0, 0], aL = [.04, 0, -.12], aR = [.04, 0, .12], fL = -.22, fR = -.22, LL = null, LR = null;
@@ -78,7 +79,7 @@ function animChar(g, st, dt, speed, moving) {
     bx = (run ? .2 : .06) * W; bz = clamp(-A.turn * A.spd * .012, -.2, .2); hy += -.035 - .02 * W + Math.abs(c) * (run ? .075 : .035) * W; hx = -s * .022;
     hr = [0, s * .16 * W, c * .05 * W]; tr = [.03 + (run ? .07 : 0), -s * .3 * W, -c * .05 * W]; hd[1] += s * .14 * W; hd[0] -= bx * .6;
     aL = [s * (run ? .95 : .55) * W, 0, run ? -.2 : -.12]; aR = [-s * (run ? .95 : .55) * W, 0, run ? .2 : .12]; fL = (run ? -1.35 : -.35) - Math.max(0, -s) * .45 * W; fR = (run ? -1.35 : -.35) - Math.max(0, s) * .45 * W;
-    if (st === 'carry') { aL = [-2.75, 0, -.22]; aR = [-2.75, 0, .22]; fL = fR = -.5; tr[1] *= .3; hr[2] *= 2; }
+    if (st === 'carry') { const sd = u.logArm === 'armR' ? 1 : -1; tr[1] *= .35; bz += sd * .05; hd[2] = sd * .24; hy -= .035; hr[2] *= 1.6; }
   } else if (st === 'climb' || st === 'tree') { const T = st === 'tree' && trunkOf(u, G); if (T) trunkPose(g, u, A, T, dt, moving, tired, k); else climbPose(g, u, A, st, dt, moving, tired, k); return; }
   else if (st === 'air') {
     const f = sstep(-2, -11, A.vy), up = sstep(1, 6, A.vy), fl = Math.sin(GFX.t * 13), fc = Math.cos(GFX.t * 13);
@@ -91,6 +92,8 @@ function animChar(g, st, dt, speed, moving) {
     if (moving && Math.abs(A.vy) > .6 && u.heldType !== 'hook') { const q = Math.sin(t * 8); aL[0] += q * .22; aR[0] -= q * .22; fL -= .5 + q * .4; fR -= .5 - q * .4; }
   } else if (st === 'glide') { const sw = Math.sin(GFX.t * 1.7) * .08; bz = clamp(-A.turn * .12, -.4, .4) + sw; bx = .22; aL = [-2.85, 0, -.3]; aR = [-2.85, 0, .3]; fL = fR = -.35; LL = [.25 + sw, .5]; LR = [.1 - sw, .35]; hd[0] += .15; }
   else if (st === 'slide') { bx = -.75; aL = [-2.4 + Math.sin(GFX.t * 15) * .4, 0, -.7]; aR = [-2.2 - Math.sin(GFX.t * 15) * .4, 0, .7]; fL = fR = -.6; LL = [-.8, .5]; LR = [-.4, .9]; hd[0] += .35; oy = .12; }
+  else if (st === 'lift') { const q = sstep(.05, .35, A.t), tug = Math.max(0, Math.sin(A.t * 3.4)) * .06; bx = .32 * q; hy -= .27 * q - tug; tr = [.5 * q, 0, 0]; hd[0] -= .55 * q; oz = -.22 * q; fL = fR = -.3; }
+  else if (st === 'grab') { const q = Math.sin(clamp(A.t / .44, 0, 1) * Math.PI); bx = .34 * q; hy -= .2 * q; tr = [.62 * q, .3 * q, 0]; aR = [-1.15 * q, 0, .02]; fR = -.25; aL = [.35 * q, 0, -.3 * q]; hd[0] -= .25 * q; oz = -.08 * q; }
   else if (st === 'saw') { bx = .22; tr = [.28 + s * .1, s * .12, 0]; aL = [-1.15 + s * .35, 0, .12]; aR = [-1.15 + s * .35, 0, -.12]; fL = fR = -.75 - s * .5; hy -= .06; hx = 0; hd[0] -= .1; }
   else if (st === 'ko') { bx = -1.5; oy = .2; hd = [.1, .5, .15]; aL = [-.3, 0, -1.35]; aR = [-.6, 0, 1.1]; fL = -.3; fR = -.7; LL = [-.15, .3]; LR = [.05, .12]; tr = [br * .02, 0, 0]; }
   else if (st === 'swim') { bx = 1.22; bz = s * .22; oy = .82 + Math.sin(GFX.t * 2) * .05; aL = [-ph, 0, -.25]; aR = [-ph - Math.PI, 0, .25]; fL = -.35 - Math.max(0, s) * .5; fR = -.35 - Math.max(0, -s) * .5; const f = Math.sin(ph * 2.2) * .32; LL = [f, .25]; LR = [-f, .25]; hd = [-.75, -s * .25, 0]; }
@@ -131,15 +134,15 @@ function animChar(g, st, dt, speed, moving) {
     g.updateMatrixWorld(true); _it.set(G.x + sn * .2, G.y + 1.53, G.z + cs * .2); _hn.set(u.anchor[0], u.anchor[1], u.anchor[2]).sub(_it).normalize(); const gun = u.heldType === 'hook', q = moving && Math.abs(A.vy) > .5 && !gun ? Math.sin(GFX.t * 8) * .07 : 0;
     for (let i = 0; i < 2; i++) { _hw.copy(_it).addScaledVector(_hn, gun ? -.06 : (i ? -.09 : .05) + (i ? q : -q)); _hp.set(cs * (i ? .9 : -.9), -.5, -sn * (i ? .9 : -.9)); ik2(i ? p.armR : p.armL, i ? p.foreR : p.foreL, ARM, _hw, -1, _hp, damp(24, dt)); }
   }
-  if (st !== 'eat' && st !== 'drink' && st !== 'ko') armsClear(g, p, dt);
+  if (u.log) armsOnLog(g, u, st, dt); else if (st !== 'eat' && st !== 'drink' && st !== 'ko') armsClear(g, p, dt);
   if (!ground) return;
   // ---- feet on the ground
   g.updateMatrixWorld(true); _hp.set(sn, .15, cs);
   const run = st === 'run', stF = run ? .4 : .58, S = run ? .62 : .46, W = walk ? clamp(A.spd / (run ? 6.5 : 3.6), .1, 1.1) : 0;
-  const wide = { saw: .24, haul: .3, pull: .2, thrust: .34, swing: .28, punch: .22, throw: .3 }[st] || 0;
+  const wide = { lift: .1, saw: .24, haul: .3, pull: .2, thrust: .34, swing: .28, punch: .22, throw: .3 }[st] || 0;
   for (let i = 0; i < 2; i++) {
     const sd = i ? 1 : -1; let lx = sd * .135 + (walk ? 0 : hx * .2), lz = wide * -sd * .55, ly = 0;
-    if (walk) { let t = ph / 6.2832 + (i ? .5 : 0) + .25; t -= Math.floor(t); if (t < stF) lz = S * W * (.5 - t / stF); else { const q = (t - stF) / (1 - stF), e = q * q * (3 - 2 * q); lz = S * W * (e - .5); ly = Math.sin(Math.PI * q) * (run ? .2 : .1) * W + (run ? (1 - q) * .1 * W : 0); } }
+    if (walk) { let t = ph / 6.2832 + (i ? .5 : 0) + .25; t -= Math.floor(t); if (t < stF) lz = S * W * (.5 - t / stF); else { const q = (t - stF) / (1 - stF), e = q * q * (3 - 2 * q); lz = S * W * (e - .5); ly = Math.sin(Math.PI * q) * (run ? .2 : .1) * W + (run ? (1 - q) * .1 * W : 0); } if (Math.abs(A.sd) > .25 || A.fd < .6) { lx += lz * A.sd * .8; lz *= A.fd; } }
     if (st === 'dance' && Math.sin(GFX.t * 8) * sd > .3) ly = .05; if (st === 'cheer') ly = B.position.y * .8;
     _hw.set(G.x + lx * cs + lz * sn, 0, G.z - lx * sn + lz * cs); const gy = groundAt(_hw.x, _hw.z) - G.y; _hw.y = G.y + clamp(gy, -.2, .24) + ly;
     ik2(i ? p.legR : p.legL, i ? p.shinR : p.shinL, LEG, _hw, 1, _hp, walk ? damp(40, dt) : damp(20, dt));
@@ -159,6 +162,7 @@ function rockAt(G, a, b) {                       // how far the rock sticks out 
 function rockPt(G, a, b, n, o) { const F = _rf; return o.set(G.x + F.rx * a + F.gx * (F.ca * b - F.sa * n), G.y + F.sa * b + F.ca * n, G.z + F.rz * a + F.gz * (F.ca * b - F.sa * n)); }
 function rockLoc(G, v, o) { const F = _rf, x = v.x - G.x, y = v.y - G.y, z = v.z - G.z, h = x * F.gx + z * F.gz; o.a = x * F.rx + z * F.rz; o.b = h * F.ca + y * F.sa; o.n = -h * F.sa + y * F.ca; return o; }
 function climbPose(g, u, A, st, dt, moving, tired, k) {
+  if (A.hk !== 1) { A.hk = 1; A.hold = {}; }      // holds on a trunk and on rock are different things
   const p = u.p, G = g.position, B = u.body, F = _rf, sl = slopeAt(G.x, G.z); let gx = Math.sin(g.rotation.y), gz = Math.cos(g.rotation.y); if (sl.ang > .2) { gx = sl.gx; gz = sl.gz; }
   A.ang = A.ang == null || A.t <= dt * 1.5 ? clamp(sl.ang, .3, 1.5) : A.ang + (clamp(sl.ang, .3, 1.5) - A.ang) * damp(9, dt);
   F.gx = gx; F.gz = gz; F.rx = -gz; F.rz = gx; F.ca = Math.cos(A.ang); F.sa = Math.sin(A.ang);
@@ -208,6 +212,7 @@ function trunkOf(u, G) { return u.trunk || (dist2(G.x, G.z, L.lookout.x, L.looko
 // how far round the trunk a limb gets: lat - joint to the side, dep - joint to the trunk's middle, len - reach
 function wrapFor(R, lat, dep, len, wide, side) { const top = Math.min(wide, Math.asin(Math.min(1, side / R))); for (let w = top; w > .12; w -= .06) if (Math.hypot(R * Math.sin(w) - lat, dep - R * Math.cos(w)) <= len) return w; return .12; }
 function trunkPose(g, u, A, T, dt, moving, tired, k) {
+  if (A.hk !== 2) { A.hk = 2; A.hold = {}; }      // holds on a trunk and on rock are different things
   const p = u.p, G = g.position, B = u.body, gx = Math.sin(g.rotation.y), gz = Math.cos(g.rotation.y), rx = -gz, rz = gx, h = G.y - T.y; trunkAt(T, h + .1, _tk1); trunkAt(T, h + 1.3, _tk2);
   const a0 = Math.atan2(G.x - _tk1.x, G.z - _tk1.z), lx = (_tk2.x - _tk1.x) / 1.2, lz = (_tk2.z - _tk1.z) / 1.2, lf = Math.atan(lx * gx + lz * gz), ls = Math.atan(lx * rx + lz * rz);
   let dh = A.th == null ? 0 : h - A.th, da = A.ta == null ? 0 : wrapA(a0 - A.ta); if (Math.abs(dh) > 1 || Math.abs(da) > 1) dh = da = 0; A.th = h; A.ta = a0; const arc = da * (_tk1.r + TRUNK_GAP);

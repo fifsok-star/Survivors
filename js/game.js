@@ -49,11 +49,12 @@ function sfx(n) {
 function toast(msg, cls) { const d = document.createElement('div'); d.className = 'toast ' + (cls || ''); d.textContent = msg; $('toasts').appendChild(d); setTimeout(() => d.classList.add('out'), 4200); setTimeout(() => d.remove(), 4800); while ($('toasts').children.length > 5) $('toasts').firstChild.remove(); }
 let lastHint = {};
 function hint(key) { const n = performance.now(); if (lastHint[key] && n - lastHint[key] < 3500) return; lastHint[key] = n; toast(T(key), 'hint'); }
+const slotName = t => { const n = T('it_' + t); return `<i class="${n.length > 12 ? 'xs' : ''}">${n}</i>`; };
 function drawInv() {
   let h = '';
-  ME.quick.forEach((t, i) => { h += `<div class="slot q${i === ME.sel ? ' sel' : ''}${invSel === 'q' + i ? ' pick' : ''}" data-s="q${i}"><b>${i + 1}</b>${t ? ITEMS[t].ic : ''}<u>${t ? slotBadge(t) : ''}</u><i>${t ? T('it_' + t) : ''}</i></div>`; });
+  ME.quick.forEach((t, i) => { h += `<div class="slot q${i === ME.sel ? ' sel' : ''}${invSel === 'q' + i ? ' pick' : ''}" data-s="q${i}"><b>${i + 1}</b>${t ? itemPic(t) : ''}<u>${t ? slotBadge(t) : ''}</u>${t ? slotName(t) : ''}</div>`; });
   $('quick').innerHTML = h;
-  h = ''; ME.pack.forEach((t, i) => { h += `<div class="slot${invSel === 'p' + i ? ' pick' : ''}" data-s="p${i}">${t ? ITEMS[t].ic : ''}<i>${t ? T('it_' + t) : ''}</i></div>`; });
+  h = ''; ME.pack.forEach((t, i) => { h += `<div class="slot${invSel === 'p' + i ? ' pick' : ''}" data-s="p${i}">${t ? itemPic(t) : ''}${t ? slotName(t) : ''}</div>`; });
   $('packslots').innerHTML = h;
 }
 let invSel = null, invOpen = false;
@@ -64,7 +65,7 @@ function invClick(s, right) {
   if (!invSel) invSel = s; else { const [a, i] = slotRef(invSel), [b, j] = slotRef(s); const t = a[i]; a[i] = b[j]; b[j] = t; invSel = null; }
   drawInv();
 }
-function dropItem(arr, i) { const t = arr[i]; if (!t) return; arr[i] = null; const q = { x: ME.x + Math.sin(ME.ry) * .8, z: ME.z + Math.cos(ME.ry) * .8 }; collide(q, .3, ME.y); act({ k: 'drop', it: t, x: q.x, z: q.z, y: ME.y + 1 }); drawInv(); }
+function dropItem(arr, i) { const t = arr[i]; if (!t) return; arr[i] = null; const q = { x: ME.x + Math.sin(ME.ry) * .8, z: ME.z + Math.cos(ME.ry) * .8 }; collide(q, .3, ME.y); act({ k: 'drop', it: t, x: q.x, z: q.z, y: ME.y + 1 }); ME.atk = 'grab'; ME.punch = .3; drawInv(); }
 function toggleInv(v) { invOpen = v == null ? !invOpen : v; invSel = null; $('pack').style.display = invOpen ? 'block' : 'none'; if (invOpen) document.exitPointerLock(); else if (phase === 'play' && !ui.paused) lockPointer(); document.body.classList.toggle('inv', invOpen); drawInv(); }
 
 // ---------------------------------------------------------------- world state -> scene
@@ -107,7 +108,7 @@ function onWorld(W) {
     if (m && (m.userData.it.x !== it.x || m.userData.it.z !== it.z)) { m.position.x = it.x; m.position.z = it.z; m.userData.it = it; m.userData.fy = it.y; }
     if (!m) { const def = ITEMS[it.t]; m = new THREE.Mesh(baked('it_' + (def.model || it.t)), vcMat); m.castShadow = true; m.scale.setScalar(1.25); m.userData = { it, fy: it.fy != null ? it.fy : it.y, ph: Math.random() * 6 }; m.position.set(it.x, m.userData.fy, it.z); worldG.add(m); OBJ.items.set(it.id, m); }
   }
-  for (const [id, m] of OBJ.items) if (!seen.has(id)) { worldG.remove(m); OBJ.items.delete(id); }
+  for (const [id, m] of OBJ.items) if (!seen.has(id)) { OBJ.items.delete(id); flyItem(m); }
   W.totems.sym.forEach((s, i) => { const o = OBJ.totems[i]; if (o.sym !== s) { o.sym = s; o.pl.material.map = symbolTex(SYMS[s]); o.pl.material.needsUpdate = true; } o.gl.visible = W.totems.hit.includes(i) || W.totems.open; });
   OBJ.plates.forEach((m, i) => { m.visible = i < W.plates.n; m.material.color.setHex(W.plates.open || W.plates.on[i] ? 0x55ff77 : 0xff5544); });
   for (const id in OBJ.chests) { const g = OBJ.chests[id]; if (id.startsWith('dig')) { g.visible = !!W.digs[+id.slice(3)]; g.userData.col[2] = g.visible ? .6 : -9; } if (g.userData.lid) g.userData.open = !!W.chests[id]; else if (W.chests[id]) g.rotation.z = .5; }
@@ -121,18 +122,14 @@ function onWorld(W) {
   if (phase === 'play') drawObjective();
 }
 function updateDynamic(dt) {
-  const W = WS; if (!W) return;
+  const W = WS; if (!W) return; updateFly(dt);
   for (const m of OBJ.items.values()) { const u = m.userData; u.ph += dt; if (u.fy > u.it.y) u.fy = Math.max(u.it.y, u.fy - dt * 9); m.position.y = u.fy + .25 + Math.sin(u.ph * 2) * .07; m.rotation.y = u.ph * .9; }
   const gy = W.totems.open ? L.gate.y - 7.2 : L.gate.y - .4; OBJ.gate.position.y += (gy - OBJ.gate.position.y) * Math.min(1, dt * 1.2);
   OBJ.tree.visible = !W.saw.done;
   OBJ.levers.forEach((m, i) => { const t = W.levers.st[i] ? -.75 : .75; m.rotation.x += (t - m.rotation.x) * Math.min(1, dt * 10); });
   for (const id in OBJ.chests) { const g = OBJ.chests[id], l = g.userData.lid; if (l) l.rotation.x += ((g.userData.open ? -1.9 : 0) - l.rotation.x) * Math.min(1, dt * 6); }
   W.logs.forEach((g, i) => {
-    const m = OBJ.logs[i]; let x = g.x, z = g.z, y, ry = g.ry, len = g.len;
-    if (g.br >= 0) { const b = L.bridges[g.br]; x = b.x + (g.slot - (STREAMS[g.br].logs - 1) / 2) * .62; z = b.z; y = b.y - .2; ry = Math.PI / 2; len = b.w + 4; }
-    else if (g.car.length >= g.need) { let hy = 0, n = 0; for (const c of g.car) { const p = c === ME.id ? ME : OTH.get(c); if (p) { hy += p.y; n++; } } y = (n ? hy / n : getH(x, z)) + 1.75; }
-    else y = getH(x, z) + .3;
-    const k = Math.min(1, dt * 12); m.position.x += (x - m.position.x) * k; m.position.z += (z - m.position.z) * k; m.position.y += (y - m.position.y) * k; m.rotation.y = ry; m.scale.set(len, 1.25, 1.25);
+    viewLog(g, OBJ.logs[i], dt);
   });
   for (const t of OBJ.totems) t.gl.rotation.z += dt * 2;
   if (W.totems.bad && W.time - W.totems.bad < 1) for (const t of OBJ.totems) { t.gl.visible = true; t.gl.material.color.setHex(0xff3322); } else for (const t of OBJ.totems) t.gl.material.color.setHex(0x66ff88);
@@ -300,6 +297,7 @@ function updateMe(dt) {
   const sprint = KEY.ShiftLeft && moving && me.sta > 1 && !holding && !swim && !useSlow();
   let sp = swim ? 2.1 : carry ? 2.5 : holding ? 0 : sprint ? 6.9 : 4.1; if (g0 < -.3 && !swim) sp *= .7; if (me.bio === B_SNOW) sp *= .85;
   if (moving) { n.x += wx * sp * dt; n.z += wz * sp * dt; me.ry = Math.atan2(wx, wz); }
+  if (carry) carryHold(n, dt, carry, wx, wz, moving); else if (holding) carryWait(n, dt, WS.logs.find(l => l.car.includes(me.id)));
   constrain(prevZ, n);
   const ns = slopeAt(n.x, n.z);
   me.x = n.x; me.z = n.z; me.y = Math.max(groundAt(me.x, me.z), swim ? -1.15 : -99);
@@ -315,7 +313,7 @@ function updateMe(dt) {
   if (sprint) drain(8.5); else if (carry) drain(moving ? 3.2 : .6); else if (!moving) me.sta += 6.5 * dt;
   if (moving && !sprint && !carry) { const s2 = slopeAt(me.x, me.z), upw = wx * s2.gx + wz * s2.gz; if (s2.ang > .3 && upw > .3) drain((s2.ang - .3) * 9 * upw); }   // hiking uphill (scree ramps) costs stamina
   me.sta = clamp(me.sta, 0, mx);
-  me.anim = carry || holding ? 'carry' : moving ? (sprint ? 'run' : 'walk') : 'idle';
+  me.anim = carry ? 'carry' : holding ? 'lift' : moving ? (sprint ? 'run' : 'walk') : 'idle';
   if (KEY.Space && !KEY._jl && me.sta > 5 && !holding) { KEY._jl = true; me.air = true; me.peak = me.y; me.vy = 7.2; me.vx = wx * sp; me.vz = wz * sp; me.sta -= 5; }
   // streams wash you back unless there is a bridge
   for (let i = 0; i < STREAMS.length; i++) {
@@ -344,7 +342,7 @@ function updateOthers(dt) {
     if (o.tx == null) continue;
     if (Math.abs(o.tx - o.x) + Math.abs(o.tz - o.z) + Math.abs(o.ty - o.y) > 14) { o.x = o.tx; o.y = o.ty; o.z = o.tz; }
     o.x += (o.tx - o.x) * k; o.y += (o.ty - o.y) * k; o.z += (o.tz - o.z) * k; let d = o.tr - o.ry; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; o.ry += d * k;
-    o.g.position.set(o.x, o.y, o.z); o.g.rotation.y = o.ry; o.g.userData.look = o.lk; const tb = towBy([...OTH].find(q => q[1] === o)[0]), tt = tb && who(tb); o.g.userData.anchor = o.zp || null; o.g.userData.aim = tt ? handPos(tt, .8) : null; setHeld(o.g, ['carry', 'climb', 'tree', 'haul', 'swim', 'ko', 'glide'].includes(o.a) || (o.a === 'hang' && o.h !== 'hook') ? '' : o.h); animChar(o.g, o.a, dt, 0, o.m); o.g.userData.tired = o.a === 'climb' && o.s < 22;
+    o.g.position.set(o.x, o.y, o.z); o.g.rotation.y = o.ry; o.g.userData.look = o.lk; const tb = towBy([...OTH].find(q => q[1] === o)[0]), tt = tb && who(tb); o.g.userData.anchor = o.zp || null; o.g.userData.aim = tt ? handPos(tt, .8) : null; o.g.userData.log = o.a === 'carry' || o.a === 'lift' ? logOf([...OTH].find(q => q[1] === o)[0]) : null; setHeld(o.g, ['carry', 'lift', 'climb', 'tree', 'haul', 'swim', 'ko', 'glide'].includes(o.a) || (o.a === 'hang' && o.h !== 'hook') ? '' : o.h); animChar(o.g, o.a, dt, 0, o.m); o.g.userData.tired = o.a === 'climb' && o.s < 22;
   }
 }
 
@@ -355,7 +353,7 @@ function findInteract() {
   const me = ME, W = WS; if (!W || me.ko) return null; let best = null, bd = 1e9;
   const C = (d, o) => { if (d < bd) { bd = d; best = o; } }, D = p => Math.hypot(p.x - me.x, p.z - me.z) + Math.abs((p.y == null ? me.y : p.y) - me.y) * .5;
   if (me.held >= 0) return { label: T('t_grabbed'), go: () => { } };
-  { const si = skelNear(me.x, me.y, me.z, 2.8); if (si >= 0 && !me.steep) return { label: '💀 ' + T('i_hit') + (ITEMS[ME.quick[ME.sel]] && ITEMS[ME.quick[ME.sel]].w ? ' ' + ITEMS[ME.quick[ME.sel]].ic + '×' + ITEMS[ME.quick[ME.sel]].w : ''), go: () => { const q = ME.quick[ME.sel]; attack(q && ITEMS[q].w ? q : ''); } }; }
+  { const si = skelNear(me.x, me.y, me.z, 2.8); if (si >= 0 && !me.steep) return { label: '💀 ' + T('i_hit') + (ITEMS[ME.quick[ME.sel]] && ITEMS[ME.quick[ME.sel]].w ? ' ' + itemPic(ME.quick[ME.sel]) + '×' + ITEMS[ME.quick[ME.sel]].w : ''), go: () => { const q = ME.quick[ME.sel]; attack(q && ITEMS[q].w ? q : ''); } }; }
   if (me.mode === 'plat') return { label: T('i_down'), go: () => { me.mode = 'tree'; me.treeH = 13.4; me.turnT = .5; trunkHop(.5); } };
   if (me.mode === 'tree') return null;
   if (me.mode === 'trunk' || me.mode === 'perch') return trunkInteract();
@@ -367,8 +365,8 @@ function findInteract() {
   { const rg = me.air || me.quick[me.sel] === 'rope' ? null : ropeToGrab(); if (rg) C(1.9, { label: '🪢 ' + T('i_grab'), go: () => grabRope(rg) }); }
   const myLog = W.logs.find(l => l.car.includes(me.id));
   if (myLog) return { label: T('i_droplog') + (myLog.car.length < myLog.need ? '  (' + myLog.car.length + '/' + myLog.need + ' ' + T('i_carriers') + ')' : ''), go: () => act({ k: 'log', id: myLog.id }) };
-  for (const m of OBJ.items.values()) { const it = m.userData.it, d = D(it); if (d < 2.3) C(d - .5, { label: T('i_pick') + ' ' + ITEMS[it.t].ic + ' ' + T('it_' + it.t), go: () => { if (invFull()) return hint('t_full'); act({ k: 'pick', id: it.id }); } }); }
-  for (const g of W.logs) if (g.br < 0) { const m = OBJ.logs[g.id], d = Math.hypot(m.position.x - me.x, m.position.z - me.z); if (d < g.len / 2 + 1) C(1.2, { label: T('i_log') + ' (' + g.car.length + '/' + g.need + ')', go: () => act({ k: 'log', id: g.id }) }); }
+  for (const m of OBJ.items.values()) { const it = m.userData.it, d = D(it); if (d < 2.3) C(d - .5, { label: T('i_pick') + ' ' + itemPic(it.t) + ' ' + T('it_' + it.t), go: () => { if (invFull()) return hint('t_full'); act({ k: 'pick', id: it.id }); grabAnim(); } }); }
+  if (!me.steep && !me.air) for (const g of W.logs) { const f = logFree(g, me.x, me.z); if (f) C(1.2 + f.d * .3, { label: '🪵 ' + T('i_log') + ' (' + g.car.length + '/' + g.need + ')', go: () => logGrab(g, f) }); }
   if (!W.totems.open) L.totems.forEach((p, i) => { const d = D(p); if (d < 2.6 && !W.totems.hit.includes(i)) C(d, { label: T('i_totem') + ' ' + SYMS[W.totems.sym[i]], go: () => act({ k: 'totem', i }) }); });
   if (!W.levers.open) L.levers.forEach((p, i) => { const d = D(p); if (d < 2) C(d, { label: T('i_lever'), go: () => act({ k: 'lever', i }) }); });
   for (const id in OBJ.chests) {
@@ -427,23 +425,6 @@ function useItem() {
   else if (t === 'map' || t === 'map2') { showMap(t === 'map' ? 0 : 1); return; }
   else hint('h_' + t);
   drawInv();
-}
-function showMap(i) {
-  if (mapOpen === i) { mapOpen = -1; $('mapview').style.display = 'none'; lockPointer(); return; } mapOpen = i;
-  const c = $('mapcv'), x = c.getContext('2d'), p = L.digs[i], R = 44, N = 110, cs = c.width / N;
-  for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
-    const wx = p.x - 8 + (a / N - .5) * 2 * R, wz = p.z - 6 - (b / N - .5) * 2 * R, h = getH(wx, wz), s = slopeAt(wx, wz).ang;
-    let col = h < 0 ? '#9fc4c9' : s > .7 ? '#a08b62' : '#e2cf9a'; for (const st of STREAMS) if (Math.abs(wz - st.z) < st.w / 2 && Math.abs(wx - pathX(wz)) < halfW(wz) + 4) col = '#9fc4c9';
-    if ((Math.floor(h / 4) + a + b) % 9 === 0 && h > 0) col = '#cdb880';
-    x.fillStyle = col; x.fillRect(a * cs, b * cs, cs + 1, cs + 1);
-  }
-  const M = (wx, wz) => [((wx - (p.x - 8)) / (2 * R) + .5) * c.width, (.5 - (wz - (p.z - 6)) / (2 * R)) * c.height];
-  x.font = '26px serif'; x.textAlign = 'center';
-  for (const cp of L.camps) { const [a, b] = M(cp.x, cp.z); x.fillText('🔥', a, b); }
-  { const [a, b] = M(L.plane.x, L.plane.z); x.fillText('✈️', a, b); } { const [a, b] = M(L.lookout.x, L.lookout.z); x.fillText('🌳', a, b); }
-  const [a, b] = M(p.x, p.z); x.strokeStyle = '#b3261e'; x.lineWidth = 6; x.beginPath(); x.moveTo(a - 12, b - 12); x.lineTo(a + 12, b + 12); x.moveTo(a + 12, b - 12); x.lineTo(a - 12, b + 12); x.stroke();
-  x.fillStyle = '#5a3a1a'; x.font = 'bold 20px serif'; x.fillText('N ↑', c.width - 34, 28);
-  $('mapview').style.display = 'block';
 }
 let REVEAL = {}; const peekAt = {};
 function peek(w) { if (REVEAL[w]) return; const n = performance.now(); if (peekAt[w] && n - peekAt[w] < 1500) return; peekAt[w] = n; act({ k: 'peek', w }); }
@@ -528,14 +509,14 @@ function frame(now) {
   const dt = Math.min(.05, (now - lastT) / 1000 || .016); lastT = now; GFX.t += dt;
   if (phase === 'play') {
     updateMe(dt); updateInteract(dt); updateUse(dt);
-    if (ME.g) { ME.g.position.set(ME.x, ME.y, ME.z); let d = ME.ry - ME.g.rotation.y; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; ME.g.rotation.y += d * Math.min(1, dt * 14); const gu = ME.g.userData, tb = towBy(ME.id), tt = tb && who(tb); let ly = CAM.yaw - ME.ry; ly = Math.atan2(Math.sin(ly), Math.cos(ly)); gu.look = [Math.abs(ly) > 2 ? 0 : ly, CAM.pitch * .8]; gu.trunk = ME.mode === 'trunk' ? ME.trunk : null; gu.anchor = ME.zip ? [ME.zip.x, ME.zip.y, ME.zip.z] : null; gu.aim = tt ? handPos(tt, .8) : null; if (ME.emote) { ME.emote.t -= dt; if (ME.emote.t <= 0 || ME.moving) ME.emote = null; if (ME.emote && ME.emote.a === 'point') ME.ry = CAM.yaw; } setHeld(ME.g, ['climb', 'tree', 'carry', 'swim', 'haul', 'ko', 'glide'].includes(ME.anim) || (ME.zip && !ME.zip.gun) ? '' : ME.quick[ME.sel]); animChar(ME.g, myAnim(), dt, 0, ME.moving); ME.g.userData.tired = ME.anim === 'climb' && ME.sta < 22; }
+    if (ME.g) { ME.g.position.set(ME.x, ME.y, ME.z); let d = ME.ry - ME.g.rotation.y; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; ME.g.rotation.y += d * Math.min(1, dt * 14); const gu = ME.g.userData; gu.log = ME.anim === 'carry' || ME.anim === 'lift' ? logOf(ME.id) : null; const tb = towBy(ME.id), tt = tb && who(tb); let ly = CAM.yaw - ME.ry; ly = Math.atan2(Math.sin(ly), Math.cos(ly)); gu.look = [Math.abs(ly) > 2 ? 0 : ly, CAM.pitch * .8]; gu.trunk = ME.mode === 'trunk' ? ME.trunk : null; gu.anchor = ME.zip ? [ME.zip.x, ME.zip.y, ME.zip.z] : null; gu.aim = tt ? handPos(tt, .8) : null; if (ME.emote) { ME.emote.t -= dt; if (ME.emote.t <= 0 || ME.moving) ME.emote = null; if (ME.emote && ME.emote.a === 'point') ME.ry = CAM.yaw; } setHeld(ME.g, ['climb', 'tree', 'carry', 'swim', 'haul', 'ko', 'glide'].includes(ME.anim) || (ME.zip && !ME.zip.gun) ? '' : ME.quick[ME.sel]); animChar(ME.g, myAnim(), dt, 0, ME.moving); ME.g.userData.tired = ME.anim === 'climb' && ME.sta < 22; }
     updateOthers(dt); updateDynamic(dt);
     if (!Net.isHost) { sendAcc += dt; if (sendAcc > .075) { sendAcc = 0; Net.toHost({ t: 'p', s: myState() }); } }
     updateCamera(dt); updateViewmodel(dt); updateHud(dt);
     updateMood(ME.z, dt, ME.x, ME.y, ME.z);
     updateHazards(dt, ME.z, WS ? WS.time : GFX.t);
     if (AC) { const jung = sstep(40, 70, ME.z) * (1 - sstep(320, 350, ME.z)); ambF.frequency.value = lerp(lerp(520, 900, sstep(300, 500, ME.z)), 300, jung); ambG.gain.value = lerp(.06, .025, jung) + sstep(380, 520, ME.z) * .05; if (jung > .5 && Math.random() < dt * .5) sfx('bird'); if ((ME.anim === 'walk' || ME.anim === 'run' || (ME.anim === 'climb' || ME.anim === 'tree') && ME.moving)) { stepAcc += dt * (ME.anim === 'run' ? 1.6 : 1); if (stepAcc > .38) { stepAcc = 0; sfx('step'); } } }
-    updateAnimals(dt, [ME, ...OTH.values()]); updateSkeletons(dt); updateGear(dt);
+    updateAnimals(dt, [ME, ...OTH.values()]); updateSkeletons(dt); updateGear(dt); updateMap(dt);
   } else if (phase === 'intro') {
     updateIntro(dt); updateAnimals(dt, []);
   } else {

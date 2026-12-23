@@ -47,12 +47,12 @@ function handStep(side, sl, ca, rx, rz) {
 // on a trunk the hands are the body's own forearms, so they really hold the bark - wherever I look
 const _tx = new THREE.Vector3(), _ty = new THREE.Vector3(), _tz = new THREE.Vector3(), _tm = new THREE.Matrix4(), _tq = new THREE.Quaternion(), _tc3 = {};
 function treeHand(s, H, rock) {
-  const u = ME.g.userData, n = s === 'R' ? 'armL' : 'armR', f = u.p[s === 'R' ? 'foreL' : 'foreR'], hd = u.an && u.an.hold[n], T_ = rock ? null : trunkOf(u, ME.g.position); if (!rock) H.reach = 0; H.grip = null; if (!hd || !rock && !T_) return;
+  const u = ME.g.userData, n = s === 'R' ? 'armL' : 'armR', f = u.p[s === 'R' ? 'foreL' : 'foreR'], hd = u.an && u.an.hold[n], T_ = rock ? null : trunkOf(u, ME.g.position); if (!rock) H.reach = 0; H.grip = null; if (rock !== 2 && (!hd || !rock && !T_)) return;
   if (s === 'L') { ME.g.updateMatrixWorld(true); camera.updateMatrixWorld(); }
   _fv.setFromMatrixPosition(f.matrixWorld); _fw.set(0, -.33, 0).applyMatrix4(f.matrixWorld); _ty.copy(_fv).sub(_fw).normalize();
-  if (rock) _tz.set(_rf.gx * _rf.sa, -_rf.ca, _rf.gz * _rf.sa); else { trunkAt(T_, _fw.y - T_.y, _tc3); _tz.set(_tc3.x - _fw.x, 0, _tc3.z - _fw.z); } _tz.addScaledVector(_ty, -_tz.dot(_ty)).normalize(); _tx.crossVectors(_ty, _tz); _tm.makeBasis(_tx, _ty, _tz);
-  _tq.copy(camera.quaternion).invert(); H.m.quaternion.setFromRotationMatrix(_tm).premultiply(_tq); H.m.position.copy(camera.worldToLocal(_fv)); H.m.scale.setScalar(rock ? ARM_S : 1);
-  _fw.set(s === 'R' ? .27 : -.27, -.27, .1); _ty.copy(_fw).sub(_fv); const U = H.up, l = _ty.length() + .06; U.visible = true; U.scale.set(rock ? ARM_S * .92 : 1, l, rock ? ARM_S * .92 : 1); _ty.normalize(); U.quaternion.setFromUnitVectors(_tx.set(0, 1, 0), _ty); U.position.copy(_fv).addScaledVector(_ty, l / 2);
+  if (rock === 2) { _tz.copy(_la).sub(_fw); } else if (rock) _tz.set(_rf.gx * _rf.sa, -_rf.ca, _rf.gz * _rf.sa); else { trunkAt(T_, _fw.y - T_.y, _tc3); _tz.set(_tc3.x - _fw.x, 0, _tc3.z - _fw.z); } _tz.addScaledVector(_ty, -_tz.dot(_ty)).normalize(); _tx.crossVectors(_ty, _tz); _tm.makeBasis(_tx, _ty, _tz);
+  _tq.copy(camera.quaternion).invert(); H.m.quaternion.setFromRotationMatrix(_tm).premultiply(_tq); H.m.position.copy(camera.worldToLocal(_fv)); H.m.scale.setScalar(rock === true ? ARM_S : 1);
+  _fw.set(s === 'R' ? .27 : -.27, -.27, .1); _ty.copy(_fw).sub(_fv); const U = H.up, l = _ty.length() + .06; U.visible = true; U.scale.set(rock === true ? ARM_S * .92 : 1, l, rock === true ? ARM_S * .92 : 1); _ty.normalize(); U.quaternion.setFromUnitVectors(_tx.set(0, 1, 0), _ty); U.position.copy(_fv).addScaledVector(_ty, l / 2);
 }
 function updateViewmodel(dt) {
   const fp = FP() && phase === 'play'; if (!VM.g) return;
@@ -65,6 +65,7 @@ function updateViewmodel(dt) {
   for (const s of ['L', 'R']) {
     const H = VM.hand[s], m = H.m, sg = s === 'L' ? -1 : 1;
     let target, rx; H.up.visible = false; H.m.scale.setScalar(1); if (onTree) { treeHand(s, H); continue; }
+    if (ME.g && ME.g.userData.log && (ME.anim === 'lift' || ME.anim === 'carry' && ME.g.userData.logArm === (s === 'R' ? 'armL' : 'armR'))) { treeHand(s, H, 2); continue; }
     if (onRock && !(doing && s === 'R')) { if (H.reach > 0) { H.reach -= dt; if (H.reach <= 0) H.ready = H.manual; } treeHand(s, H, true); continue; }
     if (climb && !(doing && s === 'R')) { H.reach = 0; m.position.lerp(_fv.copy(HAND_WALL[s]).setY(HAND_WALL[s].y - .1), k); m.rotation.set(Math.PI / 2 + .55, 0, sg * -.25);
     } else {
@@ -72,11 +73,11 @@ function updateViewmodel(dt) {
       target = _fv.copy(HAND_REST[s]);
       if (moving) { target.y += Math.sin(VM.bob + (s === 'L' ? 0 : Math.PI)) * .035; target.z += Math.cos(VM.bob + (s === 'L' ? 0 : Math.PI)) * .05; }
       else target.y += Math.sin(VM.bob) * .008;
-      if (ME.anim === 'carry') { target.y += .45; target.z -= .05; }
+      
       let pit = 0, yaw = 0, fast = 0, rol = 0;
       if (ME.punch > 0) {                        // wind up, strike, come back
         const q = 1 - ME.punch / .46, w = sstep(0, .34, q) * (1 - sstep(.36, .56, q)), h = sstep(.34, .56, q) * (1 - sstep(.72, 1, q)); fast = 1;
-        if (s === 'R') { if (ME.atk === 'swing') { target.x += .12 * w - .5 * h; target.y += .52 * w + .02 * h; target.z += .12 * w - .22 * h; pit = 1.15 * w - .7 * h; yaw = -.5 * w + .9 * h; } else if (ME.atk === 'thrust') { target.x += .04 * w - .22 * h; target.y += .16 * w + .26 * h; target.z += .3 * w - .5 * h; pit = -.1 * h; } else if (ME.atk === 'throw') { target.y += .55 * w + .2 * h; target.z += .2 * w - .42 * h; target.x -= .15 * h; pit = 1.3 * w - .5 * h; } else { target.x += .06 * w - .28 * h; target.y += .1 * w + .3 * h; target.z += .2 * w - .36 * h; } }
+        if (ME.atk === 'grab') { const e = Math.sin(clamp(q, 0, 1) * Math.PI); if (s === 'R') { target.x -= .12 * e; target.y -= .1 * e; target.z -= .42 * e; pit = -.55 * e; } } else if (s === 'R') { if (ME.atk === 'swing') { target.x += .12 * w - .5 * h; target.y += .52 * w + .02 * h; target.z += .12 * w - .22 * h; pit = 1.15 * w - .7 * h; yaw = -.5 * w + .9 * h; } else if (ME.atk === 'thrust') { target.x += .04 * w - .22 * h; target.y += .16 * w + .26 * h; target.z += .3 * w - .5 * h; pit = -.1 * h; } else if (ME.atk === 'throw') { target.y += .55 * w + .2 * h; target.z += .2 * w - .42 * h; target.x -= .15 * h; pit = 1.3 * w - .5 * h; } else { target.x += .06 * w - .28 * h; target.y += .1 * w + .3 * h; target.z += .2 * w - .36 * h; } }
         else { target.y += .1 * w; target.z += .06 * h; }
       }
       if (USE && ME.punch <= 0) {
@@ -98,13 +99,14 @@ function updateViewmodel(dt) {
       if (ME.anim === 'air' && !ME.glide) { target.y += .14 + Math.sin(GFX.t * 11 + sg) * .03; target.x += sg * .06; pit = .35; }
       if (ME.sawing && ME.anim === 'saw') { target.z += Math.sin(GFX.t * 18) * .12; target.x -= sg * .08; }
       if (ME.anim === 'pull') { target.y += .1; target.z -= .1; }
+      if (s === 'R' && VM.dip > 0) { target.y -= VM.dip * .34; pit -= VM.dip * .5; fast = 1; VM.dip = Math.max(0, VM.dip - dt * 4.5); }      // the new thing comes up from below
       const kk = fast ? Math.min(1, dt * 26) : k; m.position.lerp(target, kk);
-      m.rotation.x += (Math.PI / 2 - .3 + pit - (ME.anim === 'carry' ? .9 : 0) - m.rotation.x) * kk; m.rotation.y += (yaw - m.rotation.y) * kk; m.rotation.z += ((sg * -.18) + rol - m.rotation.z) * k;
+      m.rotation.x += (Math.PI / 2 - .3 + pit - m.rotation.x) * kk; m.rotation.y += (yaw - m.rotation.y) * kk; m.rotation.z += ((sg * -.18) + rol - m.rotation.z) * k;
     }
   }
   // item in the right hand
-  const want = (climb && !doing) || ME.anim === 'carry' || ME.anim === 'swim' ? '' : (ME.quick[ME.sel] || '');
-  if (want !== VM.held) { const h = VM.hand.R.m; if (VM.heldM) h.remove(VM.heldM); VM.heldM = null; VM.held = want; if (want) { const def = ITEMS[want], it = new THREE.Mesh(baked(want === 'sling' ? 'sling_fork' : 'it_' + (def.model || want)), vcMat); poseHeld(it, want); if (want === 'hook') { it.rotation.set(3.14, 0, 0); it.position.set(0, -.34, -.05); } if (!LONG.has(want)) poseSmall(it, -1.85, -.34, -.075); else if (want !== 'saw' && want !== 'shovel' && want !== 'hook') { it.rotation.x = -1.85; it.position.set(0, -.33, want === 'spear' ? 0 : -.07); } h.add(it); VM.heldM = it; } }
+  const want = (climb && !doing) || ME.anim === 'carry' || ME.anim === 'lift' || ME.anim === 'swim' ? '' : (ME.quick[ME.sel] || '');
+  if (want !== VM.held) { VM.dip = 1; const h = VM.hand.R.m; if (VM.heldM) h.remove(VM.heldM); VM.heldM = null; VM.held = want; if (want) { const def = ITEMS[want], it = new THREE.Mesh(baked(want === 'sling' ? 'sling_fork' : 'it_' + (def.model || want)), vcMat); poseHeld(it, want); if (want === 'hook') { it.rotation.set(3.14, 0, 0); it.position.set(0, -.34, -.05); } if (!LONG.has(want)) poseSmall(it, -1.85, -.34, -.075); else if (want !== 'saw' && want !== 'shovel' && want !== 'hook') { it.rotation.x = -1.85; it.position.set(0, -.33, want === 'spear' ? 0 : -.07); } h.add(it); VM.heldM = it; } }
   if (VM.heldM && VM.held === 'spear') VM.heldM.rotation.x += ((ME.punch > 0 && ME.atk === 'thrust' ? -2.85 : -1.95) - VM.heldM.rotation.x) * Math.min(1, dt * 22);
   // feet: below you, facing where you walk; on a wall they push up one after the other
   const ry = ME.g ? ME.g.rotation.y : ME.ry; VM.feet.position.set(ME.x, ME.y, ME.z); VM.feet.rotation.y = ry;
@@ -121,7 +123,7 @@ function updateCameraFP(dt) {
   const me = ME, fx = Math.sin(CAM.yaw), fz = Math.cos(CAM.yaw), p = clamp(CAM.pitch, -1.4, 1.4);
   let eh = 1.62, ox = 0, oz = 0;
   if (me.anim === 'climb' || me.anim === 'slide') { const sl = slopeAt(me.x, me.z); ox = -sl.gx * .5; oz = -sl.gz * .5; eh = 1.45; }
-  else if (me.anim === 'ko') eh = .45; else if (me.anim === 'sit') eh = 1.05; else if (me.anim === 'swim') eh = 1.5;
+  else if (me.anim === 'ko') eh = .45; else if (me.anim === 'sit') eh = 1.05; else if (me.anim === 'swim') eh = 1.5; else if (me.anim === 'lift') { eh = 1.22; ox = -Math.sin(me.ry) * .12; oz = -Math.cos(me.ry) * .12; } else if (me.anim === 'carry' && me.g && me.g.userData.log) { const o = me.g.userData.logArm === 'armR' ? -.16 : .16; ox = Math.cos(me.ry) * o; oz = -Math.sin(me.ry) * o; }
   else if (me.moving && !me.air) eh += Math.abs(Math.sin(VM.bob)) * .045;
   const x = me.x + ox, y = Math.max(me.y + eh, getH(me.x + ox, me.z + oz) + .35), z = me.z + oz;
   if (me.anim === 'tree') { const T_ = me.g && trunkOf(me.g.userData, me), an = me.g && me.g.userData.an, sw = an ? (an.sw || 0) * .03 : 0; let bx = x, bz = z; if (T_ && !me.hop) { trunkAt(T_, me.y - T_.y + 1.4, _tc3); bx = _tc3.x - Math.sin(me.ry) * (_tc3.r + TRUNK_GAP); bz = _tc3.z - Math.cos(me.ry) * (_tc3.r + TRUNK_GAP); } const q = me.hop ? 0 : 1; VM.tb = (VM.tb || 0) + (q - (VM.tb || 0)) * damp(9, dt); bx = lerp(x, bx, VM.tb); bz = lerp(z, bz, VM.tb); camera.position.set(bx - Math.sin(me.ry) * .4 + Math.cos(me.ry) * sw, me.y + 1.42, bz - Math.cos(me.ry) * .4 - Math.sin(me.ry) * sw); camera.lookAt(camera.position.x + fx * Math.cos(p), camera.position.y - Math.sin(p), camera.position.z + fz * Math.cos(p)); return; }

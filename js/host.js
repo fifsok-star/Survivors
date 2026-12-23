@@ -45,8 +45,8 @@ function hostAct(pid, a) {
     case 'drop': spawnItem(a.it, a.x, a.z, a.y); break;
     case 'log': {
       const g = W.logs.find(l => l.id === a.id); if (!g || g.br >= 0) return;
-      if (g.car.includes(pid)) g.car = g.car.filter(c => c !== pid);
-      else if (g.car.length < 4) { for (const o of W.logs) o.car = o.car.filter(c => c !== pid); g.car.push(pid); }
+      if (g.car.includes(pid)) g.car = g.car.filter(c => c !== pid); else if (g.car.length >= g.need) return;
+      else { const st = Host.S.get(pid); if (!g.car.length && st) g.sd = (st.x - g.x) * Math.sin(g.ry) + (st.z - g.z) * Math.cos(g.ry) < 0 ? -1 : 1; for (const o of W.logs) o.car = o.car.filter(c => c !== pid); g.car.push(pid); }
       if (!g.car.length) settleLog(g);
       break;
     }
@@ -97,7 +97,7 @@ function settleLog(g) {
     const b = L.bridges[i], bs = W.bridges[i];
     if (!bs.done && bs.logs < STREAMS[i].logs && dist2(g.x, g.z, b.x, b.z - b.w / 2 - 2) < 7.5) { g.br = i; g.slot = bs.logs++; g.car = []; hostEv('*', { k: 'sfx', s: 'thud' }); checkBridge(i); return; }
   }
-  const p = restPos(g.x, g.z); g.x = p.x; g.z = p.z;
+  const p = restPos(g.x, g.z); g.x = p.x; g.z = p.z; layLog(g); Host.dirty = true;
 }
 function hostTick(dt) {
   const W = Host.W; if (!W || !Host.started) return;
@@ -117,8 +117,8 @@ function hostTick(dt) {
     g.car = g.car.filter(c => { const s = Host.S.get(c); return s && !s.k && dist2(s.x, s.z, g.x, g.z) < g.len / 2 + 3; });
     if (g.car.length !== before) { Host.dirty = true; if (!g.car.length) { settleLog(g); continue; } }
     if (g.car.length >= g.need) {
-      let cx = 0, cz = 0; const cs = g.car.map(c => Host.S.get(c)); cs.forEach(s => { cx += s.x; cz += s.z; }); cx /= cs.length; cz /= cs.length;
-      if (Math.abs(cx - g.x) + Math.abs(cz - g.z) > .02) { g.x = cx; g.z = cz; if (cs.length > 1) g.ry = Math.atan2(cs[1].z - cs[0].z, -(cs[1].x - cs[0].x)); else g.ry = -cs[0].r; Host.dirty = true; }
+      const E = logPair(g.car.map(c => Host.S.get(c)), Math.cos(g.ry), -Math.sin(g.ry)), dx = E[1].x - E[0].x, dz = E[1].z - E[0].z, l = Math.hypot(dx, dz); if (l < .5) continue;
+      const sd = (g.sd || 1) * LOG_SIDE, cx = (E[0].x + E[1].x) / 2 + dz / l * sd, cz = (E[0].z + E[1].z) / 2 - dx / l * sd; if (Math.abs(cx - g.x) + Math.abs(cz - g.z) > .02) { g.x = cx; g.z = cz; g.ry = Math.atan2(-dz, dx); Host.dirty = true; }
     }
   }
   skelHostTick(dt, P); gearHostTick(dt, P);

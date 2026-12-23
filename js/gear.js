@@ -155,7 +155,7 @@ function trunkMove(dt) {
 function trunkInteract() {
   const me = ME, t = me.trunk, W = WS; if (me.mode === 'trunk') return { label: T('i_tree_keys'), go: () => { } };
   const palm = t.n.startsWith('palm'), leafy = t.n.startsWith('jtree');
-  if ((palm || leafy) && !W.picked[t.key]) return { label: T('i_fruit') + ' ' + (palm ? '🥥' : '🍌'), hold: .6, anim: 'sit', go: () => { if (invFull()) return hint('t_full'); act({ k: 'fruit', key: t.key, it: palm ? 'coconut' : 'banana' }); } };
+  if ((palm || leafy) && !W.picked[t.key]) return { label: T('i_fruit') + ' ' + itemPic(palm ? 'coconut' : 'banana'), hold: .6, anim: 'sit', go: () => { if (invFull()) return hint('t_full'); act({ k: 'fruit', key: t.key, it: palm ? 'coconut' : 'banana' }); } };
   if (!W.scouted[t.key]) return { label: '👀 ' + T('i_scout'), hold: 1.2, anim: 'sit', go: () => act({ k: 'scout', key: t.key, x: me.x, z: me.z }) };
   return { label: T('i_climbdown'), go: () => { me.mode = 'trunk'; me.treeH = t.h - .2; me.treeV = 0; me.trunkA = CAM.yaw + Math.PI; trunkHop(.45); } };
 }

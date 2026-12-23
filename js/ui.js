@@ -107,7 +107,7 @@ async function boot() {
     initRenderer($('game')); bar(.1);
     await loadModels('assets/models.glb?v=' + window.BV, p => bar(.1 + p * .4)); bar(.5); await tick();
     buildSky(); bar(.6); await tick(); buildWorldScene(); bar(.92); await tick();
-    for (let i = 0; i < 6; i++) ui.thumbs.push(charThumb(i));
+    for (let i = 0; i < 6; i++) ui.thumbs.push(charThumb(i)); itemThumbs();
     applyGfxSettings(); bindSettings(); bindInput(); charGrid($('charsMenu')); charGrid($('charsLobby')); drawInv();
     phase = 'menu'; ui.show('menu'); requestAnimationFrame(frame);
     if (/[?&]auto=host/.test(location.search)) createRoom(); else if (/[?&]join=/.test(location.search) && /[?&]auto=1/.test(location.search)) joinRoom();

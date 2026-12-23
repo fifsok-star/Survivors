@@ -386,6 +386,23 @@ function charThumb(ci) {
   x.putImageData(im, 0, 0); rt.dispose(); return c.toDataURL();
 }
 
+// ---- pictures of the items for the slots: the real models, turned to their best side, with a dark outline
+const THUMB = {}, THUMB_R = { shovel: [0, 0, -.75], axe: [.15, .35, -.6], spear: [.1, .5, -.78], torch: [.1, 0, -.5], saw: [.2, 0, .5], hook: [0, 1.35, -.6], sling: [0, .35, -.2], map: [.9, .4, 0], map2: [.9, -.5, 0], compass: [.95, 0, 0], rope: [.7, .3, 0], banana: [.6, .3, .2], piton: [.2, .8, -.6], medkit: [.35, .45, 0], meat: [.1, 0, -.6], flare: [.1, .3, -.6] };
+function itemThumbs() {
+  const N = 144, sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 40), rt = new THREE.WebGLRenderTarget(N, N), buf = new Uint8Array(N * N * 4), v = new THREE.Vector3(), tm = renderer.toneMapping, c0 = document.createElement('canvas'), im0 = document.createElement('canvas'); c0.width = c0.height = im0.width = im0.height = N;
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x8a8078, 1.05)); const d = new THREE.DirectionalLight(0xffffff, .95); d.position.set(-3, 5, 6); sc.add(d); cam.position.set(0, 0, 20); renderer.toneMapping = THREE.NoToneMapping;
+  for (const t in ITEMS) {
+    const n = 'it_' + (ITEMS[t].model || t); if (!GFX.models[n]) continue; const m = new THREE.Mesh(baked(n), vcMat), q = THUMB_R[t] || [.32, .5, 0]; m.rotation.set(q[0], q[1], q[2], 'ZXY'); m.updateMatrixWorld(true);
+    let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+    const h = Math.max(x1 - x0, y1 - y0) / 2 * 1.13, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; cam.left = cx - h; cam.right = cx + h; cam.top = cy + h; cam.bottom = cy - h; cam.updateProjectionMatrix(); sc.add(m);
+    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam); renderer.readRenderTargetPixels(rt, 0, 0, N, N, buf); renderer.setRenderTarget(null); sc.remove(m);
+    const g = im0.getContext('2d'), I = g.createImageData(N, N); for (let y = 0; y < N; y++) for (let i = 0; i < N * 4; i++) { let p = buf[(N - 1 - y) * N * 4 + i]; if (i % 4 !== 3) p = Math.pow(p / 255, 1 / 2.2) * 255; I.data[y * N * 4 + i] = p; } g.putImageData(I, 0, 0); if (t === 'map2') { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(120,72,24,.42)'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'source-over'; }      // the old map is browner
+    const o = c0.getContext('2d'); o.clearRect(0, 0, N, N); o.shadowColor = '#3a2413'; o.shadowBlur = 0; for (let k = 0; k < 12; k++) { o.shadowOffsetX = Math.cos(k * .5236) * 2.6; o.shadowOffsetY = Math.sin(k * .5236) * 2.6; o.drawImage(im0, 0, 0); } o.shadowColor = 'transparent'; o.shadowOffsetX = o.shadowOffsetY = 0; o.drawImage(im0, 0, 0); THUMB[t] = c0.toDataURL();
+  }
+  renderer.toneMapping = tm; rt.dispose(); const st = document.createElement('style'); st.textContent = Object.keys(THUMB).map(t => `.pic-${t}{background-image:url(${THUMB[t]})}`).join('\n'); document.head.appendChild(st);
+}
+const itemPic = t => THUMB[t] ? `<em class="pic pic-${t}"></em>` : ITEMS[t].ic;
+
 // ---------------------------------------------------------------- ambient animals (local only)
 function buildAnimals() {
   const r = rng(555 + SEED), A = (kind, model, x, y, z, extra) => { const o = rig(model, false); o.position.set(x, y, z); worldG.add(o); GFX.animals.push(Object.assign({ kind, o, x, y, z, hx: x, hz: z, t: r() * 10, ry: r() * 6, P: o.userData.parts }, extra || {})); };
