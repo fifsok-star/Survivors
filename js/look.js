@@ -25,6 +25,13 @@ function stylize(m, sway) {
    float w=sin(uLT*1.5+q.x*.21+q.y*.17)+.45*sin(uLT*3.7+q.x*.9+position.x*1.3)+.25*sin(uLT*6.1+position.z*2.);
    transformed.x+=w*a*.55; transformed.z+=cos(uLT*1.2+q.y*.3+position.y*.4)*a*.4; }
 #endif`);
+      if (sway < .02) {                          // bark up close: grooves along the trunk and pale scars, only on brown surfaces within a few metres
+        s.vertexShader = 'varying vec3 vBP;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vBP=position;\n#include <begin_vertex>');
+        s.fragmentShader = 'varying vec3 vBP;\n' + NOISE_GLSL + '\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+ { float bd=length(vViewPosition), bn=(1.-smoothstep(7.,14.,bd))*smoothstep(1.2,1.5,diffuseColor.r/max(diffuseColor.g,.001));
+   if(bn>0.){ float wv=ln3(vBP*vec3(2.,1.1,2.)), g1=ln3(vec3(vBP.x*13.,vBP.y*1.3+wv*1.6,vBP.z*13.)), g2=ln3(vec3(vBP.x*31.,vBP.y*3.2,vBP.z*31.)), kn=ln3(vBP*vec3(3.,2.2,3.)+7.);
+     float gr=smoothstep(.30,.52,g1); diffuseColor.rgb*=mix(1.,(.62+.5*gr)*(.86+.28*g2)*(.88+.3*wv),bn); diffuseColor.rgb+=bn*gr*smoothstep(.68,.86,kn)*vec3(.10,.075,.045); } }`);
+      }
     }
     s.fragmentShader = 'uniform vec3 uRim;\n' + s.fragmentShader.replace('#include <tonemapping_fragment>', `{ float rf=1.-clamp(dot(normalize(vViewPosition),normalize(normal)),0.,1.); float rm=smoothstep(.55,1.,rf); gl_FragColor.rgb+=uRim*rm*(.10+.55*diffuseColor.rgb)*.55; }
 #include <tonemapping_fragment>`);

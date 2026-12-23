@@ -65,6 +65,11 @@ function rig(name, shadow) {
   return o;
 }
 // merge a model into a single vertex-coloured geometry (for instancing)
+function lookoutGeo() {                          // no pegs on the side people climb (towards -z), they would stick through the climber
+  if (GFX.lookGeo) return GFX.lookGeo; const g = baked('lookout').clone(), q = g.index ? g.toNonIndexed() : g, P = q.attributes.position, C = q.attributes.color, keep = [];
+  for (let i = 0; i < P.count; i += 3) { let peg = C.getX(i) > .55 && C.getY(i) > .3; for (let k = i; k < i + 3; k++) if (Math.hypot(P.getX(k), P.getZ(k)) > 1.75 || P.getY(k) > 14.2) peg = false; const x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2)) / 3, z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2)) / 3; if (!(peg && z < 0 && Math.abs(x) < .85)) keep.push(i, i + 1, i + 2); }
+  q.setIndex(keep); return GFX.lookGeo = q;
+}
 function baked(name) {
   if (GFX.baked[name]) return GFX.baked[name];
   const src = GFX.models[name]; if (!src) { console.warn('no model', name); return new THREE.BoxGeometry(1, 1, 1); }
@@ -294,7 +299,7 @@ function buildProps() {
   const r = rng(9);
   for (let i = 0; i < 5; i++) { const x = -10 + r() * 22, z = -8 + r() * 20; if (dist2(x, z, L.plane.x, L.plane.z) < 4) continue; add(prop(i % 2 ? 'seat' : 'suitcase', x, getH(x, z), z, r() * 6, 1)).rotation.z = i % 2 ? 1.2 : 0; addCol(x, z, .5, getH(x, z) + .9); }
   L.camps.forEach((c, i) => { add(prop('campfire', c.x, c.y, c.z, i, 1)); addFire(c.x, c.y + .3, c.z); addCol(c.x, c.z, .7, c.y + .8); addCol(c.x - 1.8, c.z + .6, .55, c.y + .7); if (i) { add(prop('tent', c.x + 3.4, getH(c.x + 3.4, c.z + 1.5), c.z + 1.5, -1 + i, 1)); addCol(c.x + 3.4, c.z + 1.5, 1.45, c.y + 2); } add(prop('log', c.x - 1.8, getH(c.x - 1.8, c.z) + .25, c.z + .6, 1.2, 1)).scale.set(1.8, 1, 1); });
-  add(prop('lookout', L.lookout.x, L.lookout.y - .2, L.lookout.z, 0, 1)); addCol(L.lookout.x, L.lookout.z, 1.15, L.lookout.y + 30);
+  { const m = new THREE.Mesh(lookoutGeo(), vcTree); m.position.set(L.lookout.x, L.lookout.y - .2, L.lookout.z); m.castShadow = m.receiveShadow = true; add(m); } addCol(L.lookout.x, L.lookout.z, 1.15, L.lookout.y + 30);
   add(prop('sign', L.lookout.x - 3, getH(L.lookout.x - 3, L.lookout.z - 2), L.lookout.z - 2, .6, 1));
   for (const s of [-1, 1]) { add(prop('pillar', L.gate.x + s * 4.9, L.gate.y - .3, L.gate.z, 0, 1.25)); addCol(L.gate.x + s * 4.9, L.gate.z, 1.1, L.gate.y + 8); }
   L.plates.forEach(p => add(prop('plate', p.x, p.y - .02, p.z, 0, 1)));

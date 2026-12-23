@@ -241,8 +241,8 @@ function updateMe(dt) {
   me.moving = moving; me.sawing = false; me.sit = false;
   // --- lookout tree
   if (me.mode === 'tree') {
-    const t = L.lookout; me.treeH += iz * 2.1 * dt; if (moving) drain(5); else drain(.8);
-    const a = me.treeH * .5; me.x = t.x + Math.sin(a) * 1.3; me.z = t.z + Math.cos(a) * 1.3; me.y = t.y + me.treeH; me.ry = a + Math.PI; me.anim = 'tree';
+    const t = L.lookout; me.treeH += iz * (iz > 0 ? 1.55 : 2.6) * dt; if (moving) drain(3.7); else drain(.8);
+    const a = Math.PI, r = trunkAt(lookTrunk(), me.treeH, {}).r + TRUNK_GAP; if (me.turnT > 0) { me.turnT -= dt; CAM.yaw += wrapA(a + Math.PI - CAM.yaw) * damp(9, dt); } me.x = t.x + Math.sin(a) * r; me.z = t.z + Math.cos(a) * r; me.y = t.y + me.treeH; me.ry = a + Math.PI; me.anim = 'tree'; trunkHopMove(dt);
     if (me.treeH >= 13.6) { me.mode = 'plat'; me.x = t.x + 1.2; me.z = t.z; me.y = t.y + 13.85; toast(T('t_plat')); }
     else if (me.treeH <= 0) { me.mode = ''; me.x = t.x; me.z = t.z - 2.2; }
     else if (me.sta <= 0) { me.mode = ''; me.air = true; me.peak = me.y; me.vx = Math.sin(a) * 2; me.vz = Math.cos(a) * 2; me.vy = 0; }
@@ -349,7 +349,7 @@ function findInteract() {
   const C = (d, o) => { if (d < bd) { bd = d; best = o; } }, D = p => Math.hypot(p.x - me.x, p.z - me.z) + Math.abs((p.y == null ? me.y : p.y) - me.y) * .5;
   if (me.held >= 0) return { label: T('t_grabbed'), go: () => { } };
   { const si = skelNear(me.x, me.y, me.z, 2.8); if (si >= 0 && !me.steep) return { label: '💀 ' + T('i_hit') + (ITEMS[ME.quick[ME.sel]] && ITEMS[ME.quick[ME.sel]].w ? ' ' + ITEMS[ME.quick[ME.sel]].ic + '×' + ITEMS[ME.quick[ME.sel]].w : ''), go: () => { const q = ME.quick[ME.sel]; attack(q && ITEMS[q].w ? q : ''); } }; }
-  if (me.mode === 'plat') return { label: T('i_down'), go: () => { me.mode = 'tree'; me.treeH = 13.4; } };
+  if (me.mode === 'plat') return { label: T('i_down'), go: () => { me.mode = 'tree'; me.treeH = 13.4; me.turnT = .5; trunkHop(.5); } };
   if (me.mode === 'tree') return null;
   if (me.mode === 'trunk' || me.mode === 'perch') return trunkInteract();
   if (me.zip || me.pulled) return null;
@@ -373,7 +373,7 @@ function findInteract() {
     else C(d, { label: T('i_open'), go: () => act({ k: 'chest', id }) });
   }
   L.digs.forEach((p, i) => { if (W.digs[i]) return; const d = D(p); if (d < 2.2) C(d, has('shovel') ? { label: T('i_dig'), tool: 'shovel', hold: 2.6, anim: 'saw', go: () => act({ k: 'dig', i }) } : { label: T('i_need_shovel'), go: () => hint('i_need_shovel') }); });
-  { const d = D(L.lookout); if (d < 3.6 && Math.abs(me.y - L.lookout.y) < 2) C(d, { label: T('i_tree'), go: () => { me.mode = 'tree'; me.treeH = .3; } }); }
+  { const d = D(L.lookout); if (d < 3.6 && Math.abs(me.y - L.lookout.y) < 2) C(d, { label: T('i_tree'), go: () => { me.mode = 'tree'; me.treeH = .3; me.turnT = .5; trunkHop(.5); } }); }
   if (!W.saw.done) { const d = Math.abs(me.z - L.tree.z) + Math.max(0, Math.abs(me.x - L.tree.x) - 5); if (d < 3.2) { const any = has('saw') || teammates().some(t => (t.o.f & 2) && dist2(t.o.x, t.o.z, L.tree.x, L.tree.z) < 9); C(d, any ? { tool: 'saw', label: T('i_saw') + ' ' + Math.round(W.saw.p * 100) + '%  👥 ' + Math.min(2, 1 + teammates().filter(t => (t.o.f & 1) && dist2(t.o.x, t.o.z, L.tree.x, L.tree.z) < 9).length) + '/2', hold: 999, anim: 'saw', sawing: true, go: () => { } } : { label: T('i_need_saw'), go: () => hint('h_saw') }); } }
   L.bridges.forEach((b, i) => { const bs = W.bridges[i], d = dist2(me.x, me.z, b.x, b.z - b.w / 2 - 2); if (!bs.done && d < 5) { if (bs.logs >= STREAMS[i].logs && STREAMS[i].rope && !bs.rope) C(2, has('rope') ? { label: T('i_lash'), hold: 2, anim: 'saw', go: () => { if (takeItem('rope')) { drawInv(); act({ k: 'lash', b: i }); } } } : { label: T('i_need_rope'), go: () => hint('i_need_rope') }); else if (bs.logs < STREAMS[i].logs) C(4.5, { label: T('i_bridge') + ' ' + bs.logs + '/' + STREAMS[i].logs, go: () => hint('h_bridge') }); } });
   L.stakes.forEach((s, i) => {

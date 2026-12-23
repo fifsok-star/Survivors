@@ -6,6 +6,10 @@ const VM = { g: null, feet: null, ci: -1, hand: {}, foot: {}, last: '', auto: 0,
 const FP = () => SET.view !== 1;                // 0 = first person (default), 1 = third person
 
 function vmPart(ci, name) { const g = new THREE.Group(); g.add(new THREE.Mesh(charData(ci).vm[name], charMat)); return g; }   // own hand (sleeve + fingers) or foot
+function upperArm(ci, name) {                    // sleeve between elbow and shoulder, in the colour of the forearm's upper end
+  const q = charData(ci).vm[name].attributes, g = new THREE.CylinderGeometry(.078, .064, 1, 14, 1); let b = 0; for (let i = 0; i < q.position.count; i++) if (q.position.getY(i) > q.position.getY(b)) b = i;
+  const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { c[i * 3] = q.color.getX(b); c[i * 3 + 1] = q.color.getY(b); c[i * 3 + 2] = q.color.getZ(b); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
+}
 function buildViewmodel(ci) {
   if (VM.g) { camera.remove(VM.g); scene.remove(VM.feet); }
   if (!camera.parent) scene.add(camera);
@@ -13,6 +17,7 @@ function buildViewmodel(ci) {
   for (const s of ['L', 'R']) {
     const h = vmPart(ci, 'vh' + s); h.scale.setScalar(.95); VM.g.add(h);
     VM.hand[s] = { m: h, reach: 0, grip: null, from: new THREE.Vector3(), pos: new THREE.Vector3() };
+    const up = new THREE.Mesh(upperArm(ci, 'vh' + s), charMat); up.visible = false; VM.g.add(up); VM.hand[s].up = up;
     const f = vmPart(ci, 'vf' + s); VM.feet.add(f); VM.foot[s] = { m: f, lift: 0 };
   }
   VM.held = ''; VM.heldM = null;
@@ -39,23 +44,33 @@ function handStep(side, sl, ca, rx, rz) {
   if (me.boost <= 0) me.sta -= (up < 0 ? .6 : same ? 2.6 : 1.5) * (rope ? .4 : 1) * climbCost() * (me.bio === B_SNOW || me.bio === B_STORM ? 1.2 : 1);
   sfx('step');
 }
+// on a trunk the hands are the body's own forearms, so they really hold the bark - wherever I look
+const _tx = new THREE.Vector3(), _ty = new THREE.Vector3(), _tz = new THREE.Vector3(), _tm = new THREE.Matrix4(), _tq = new THREE.Quaternion(), _tc3 = {};
+function treeHand(s, H) {
+  const u = ME.g.userData, n = s === 'R' ? 'armL' : 'armR', f = u.p[s === 'R' ? 'foreL' : 'foreR'], hd = u.an && u.an.hold[n], T_ = trunkOf(u, ME.g.position); H.reach = 0; H.grip = null; if (!hd || !T_) return;
+  if (s === 'L') { ME.g.updateMatrixWorld(true); camera.updateMatrixWorld(); }
+  _fv.setFromMatrixPosition(f.matrixWorld); _fw.set(0, -.33, 0).applyMatrix4(f.matrixWorld); trunkAt(T_, _fw.y - T_.y, _tc3);
+  _ty.copy(_fv).sub(_fw).normalize(); _tz.set(_tc3.x - _fw.x, 0, _tc3.z - _fw.z); _tz.addScaledVector(_ty, -_tz.dot(_ty)).normalize(); _tx.crossVectors(_ty, _tz); _tm.makeBasis(_tx, _ty, _tz);
+  _tq.copy(camera.quaternion).invert(); H.m.quaternion.setFromRotationMatrix(_tm).premultiply(_tq); H.m.position.copy(camera.worldToLocal(_fv));
+  _fw.setFromMatrixPosition(u.p[n].matrixWorld); _fw.x -= Math.sin(ME.ry) * .34; _fw.z -= Math.cos(ME.ry) * .34; _fw.y -= .1; camera.worldToLocal(_fw); _ty.copy(_fw).sub(_fv); const U = H.up, l = _ty.length() + .06; U.visible = true; U.scale.set(1, l, 1); _ty.normalize(); U.quaternion.setFromUnitVectors(_tx.set(0, 1, 0), _ty); U.position.copy(_fv).addScaledVector(_ty, l / 2);
+}
 function updateViewmodel(dt) {
   const fp = FP() && phase === 'play'; if (!VM.g) return;
   VM.g.visible = fp && ME.held < 0 && ME.anim !== 'ko' && ME.anim !== 'swim'; VM.feet.visible = fp && ME.anim !== 'ko' && ME.anim !== 'tree' && ME.mode !== 'perch';
   if (ME.g) ME.g.visible = !fp;
   if (!fp) return;
-  const climb = ME.anim === 'climb' || ME.anim === 'tree', moving = ME.moving, k = Math.min(1, dt * 12);
+  const climb = ME.anim === 'climb' || ME.anim === 'tree', onTree = ME.anim === 'tree' && ME.g, moving = ME.moving, k = Math.min(1, dt * 12);
   VM.bob += dt * (ME.anim === 'run' ? 11 : moving ? 7.5 : 1.5);
   // auto climbing (W/S) swaps hands by itself
-  if (climb && moving && !VM.hand.L.reach && !VM.hand.R.reach) { VM.auto -= dt; if (VM.auto <= 0) { VM.auto = .32; const s = VM.last === 'L' ? 'R' : 'L'; VM.last = s; const H = VM.hand[s]; H.reach = .18; H.from.copy(H.m.position); H.grip = null; H.manual = false; } }
+  if (climb && !onTree && moving && !VM.hand.L.reach && !VM.hand.R.reach) { VM.auto -= dt; if (VM.auto <= 0) { VM.auto = .32; const s = VM.last === 'L' ? 'R' : 'L'; VM.last = s; const H = VM.hand[s]; H.reach = .18; H.from.copy(H.m.position); H.grip = null; H.manual = false; } }
   const doing = climb && USE && USE.kind === 'do' && ME.anim === 'climb';                  // one hand lets go of the wall to use something
   for (const s of ['L', 'R']) {
     const H = VM.hand[s], m = H.m, sg = s === 'L' ? -1 : 1;
-    let target, rx;
+    let target, rx; H.up.visible = false; if (onTree) { treeHand(s, H); continue; }
     if (climb && !(doing && s === 'R')) {
       if (H.reach > 0) {                         // reaching up to a new hold
         H.reach -= dt; const t = 1 - Math.max(0, H.reach) / .2, up = clamp(.9 - CAM.pitch * 1.6, -1, 1);
-        target = _fv.copy(HAND_WALL[s]); if (ME.anim === 'tree') { target.x *= .8; target.z += .17; } target.y += .32 * up * Math.sin(t * Math.PI * .5) + Math.sin(t * Math.PI) * .08; target.z -= .12 * t;
+        target = _fv.copy(HAND_WALL[s]); target.y += .32 * up * Math.sin(t * Math.PI * .5) + Math.sin(t * Math.PI) * .08; target.z -= .12 * t;
         m.position.lerpVectors(H.from, target, Math.min(1, t * 1.1));
         if (H.reach <= 0) { H.grip = m.position.clone(); camera.localToWorld(H.grip); H.ready = H.manual; }
       } else if (H.grip) {                       // gripping: the hand stays on the rock while the body moves
@@ -119,7 +134,7 @@ function updateCameraFP(dt) {
   else if (me.anim === 'ko') eh = .45; else if (me.anim === 'sit') eh = 1.05; else if (me.anim === 'swim') eh = .55;
   else if (me.moving && !me.air) eh += Math.abs(Math.sin(VM.bob)) * .045;
   const x = me.x + ox, y = Math.max(me.y + eh, getH(me.x + ox, me.z + oz) + .35), z = me.z + oz;
-  if (me.anim === 'tree') { camera.position.set(x - Math.sin(me.ry) * .42, me.y + 1.45, z - Math.cos(me.ry) * .42); camera.lookAt(camera.position.x + fx * Math.cos(p), camera.position.y - Math.sin(p), camera.position.z + fz * Math.cos(p)); return; }
+  if (me.anim === 'tree') { const T_ = me.g && trunkOf(me.g.userData, me), an = me.g && me.g.userData.an, sw = an ? (an.sw || 0) * .03 : 0; let bx = x, bz = z; if (T_ && !me.hop) { trunkAt(T_, me.y - T_.y + 1.4, _tc3); bx = _tc3.x - Math.sin(me.ry) * (_tc3.r + TRUNK_GAP); bz = _tc3.z - Math.cos(me.ry) * (_tc3.r + TRUNK_GAP); } const q = me.hop ? 0 : 1; VM.tb = (VM.tb || 0) + (q - (VM.tb || 0)) * damp(9, dt); bx = lerp(x, bx, VM.tb); bz = lerp(z, bz, VM.tb); camera.position.set(bx - Math.sin(me.ry) * .4 + Math.cos(me.ry) * sw, me.y + 1.42, bz - Math.cos(me.ry) * .4 - Math.sin(me.ry) * sw); camera.lookAt(camera.position.x + fx * Math.cos(p), camera.position.y - Math.sin(p), camera.position.z + fz * Math.cos(p)); return; }
   camera.position.set(x, y, z);
   camera.lookAt(x + fx * Math.cos(p), y - Math.sin(p), z + fz * Math.cos(p));
 }

@@ -18,12 +18,21 @@ function ik2(up, lo, len, target, bend, pole, k) {
 }
 // ---- climbable trunks near a point (filled by the vegetation builder + the lookout tree)
 const TRUNK = { grid: new Map(), all: [] };
-const TREE_K = { palm_a: { h: 6.9, r: .29, c: [-.15, .1, .3, .65, 1.1, 1.45, 1.6] }, palm_b: { h: 5.5, r: .29, c: [-.05, -.3, -.65, -1.2, -1.5, -1.6] }, jtree_a: { h: 10.7, r: .36, c: [-.1, 0, .1] }, jtree_b: { h: 13.8, r: .36, c: [-.1, 0, 0] }, jtree_c: { h: 9.3, r: .3, c: [-.1, 0, 0] }, pine: { h: 6.95, r: .3, c: [0] }, pine_snow: { h: 6.35, r: .3, c: [0] } };
-function addTrunk(n, x, z, y, s, ry) { const K = TREE_K[n]; if (!K) return; const t = { n, x, z, y, s, ry, h: K.h * s, r: K.r * s, c: K.c, key: Math.round(x * 4) + ',' + Math.round(z * 4) }; TRUNK.all.push(t); const k = Math.floor(x / 8) + ',' + Math.floor(z / 8); if (!TRUNK.grid.has(k)) TRUNK.grid.set(k, []); TRUNK.grid.get(k).push(t); }
-function trunkAt(t, h, o) { const u = clamp(h / t.s, 0, t.c.length - 1), i = Math.min(t.c.length - 1, Math.floor(u)), j = Math.min(t.c.length - 1, i + 1), ox = lerp(t.c[i], t.c[j], u - i) * t.s; o.x = t.x + ox * Math.cos(t.ry); o.z = t.z - ox * Math.sin(t.ry); return o; }
+// shape of every trunk, from the same formulas that build the models: [height, x, z, radius]
+const palmLine = (h, lean) => Array.from({ length: 7 }, (_, i) => [h * i / 6, lean * i * i / 36 * h * .35, 0, .285 - .021 * i]), jungleLine = (h, r) => [[0, 0, 0, r * .96], [h * .55, .2, -.1, r * .69], [h, 0, 0, r * .43]];
+const TREE_K = { palm_a: { h: 6.9, c: palmLine(7, 1) }, palm_b: { h: 5.5, c: palmLine(5.5, -1.4) }, jtree_a: { h: 10.7, c: jungleLine(8, .55) }, jtree_b: { h: 13.8, c: jungleLine(11, .5) }, jtree_c: { h: 9.3, c: jungleLine(6, .4) }, pine: { h: 6.95, c: [[0, 0, 0, .28], [2.2, 0, 0, .2]] }, pine_snow: { h: 6.35, c: [[0, 0, 0, .32], [2.6, 0, 0, .22]] } };
+const LOOK_K = [[0, 0, 0, .96], [7.5, 0, 0, .77], [17, 0, 0, .5]];
+function addTrunk(n, x, z, y, s, ry) { const K = TREE_K[n]; if (!K) return; const t = { n, x, z, y, s, ry, h: K.h * s, r: K.c[0][3] * s, c: K.c, key: Math.round(x * 4) + ',' + Math.round(z * 4) }; TRUNK.all.push(t); const k = Math.floor(x / 8) + ',' + Math.floor(z / 8); if (!TRUNK.grid.has(k)) TRUNK.grid.set(k, []); TRUNK.grid.get(k).push(t); }
+// middle and radius of a trunk h metres above its base
+function trunkAt(t, h, o) {
+  const C = t.c, u = clamp(h / t.s, 0, C[C.length - 1][0]); let i = 0; while (i < C.length - 2 && u > C[i + 1][0]) i++; const a = C[i], b = C[i + 1], f = (u - a[0]) / (b[0] - a[0]), mx = lerp(a[1], b[1], f), mz = lerp(a[2], b[2], f), cs = Math.cos(t.ry), sn = Math.sin(t.ry); let ox = mx, oz = mz;
+  if (SWAY_T.has(t.n)) { const T = LOOK.uT.value, m = Math.max(0, h / t.s), k = Math.min(m * m * .0035, .34), w = Math.sin(T * 1.5 + t.x * .21 + t.z * .17) + .45 * Math.sin(T * 3.7 + t.x * .9 + mx * 1.3) + .25 * Math.sin(T * 6.1 + mz * 2); ox += w * k * .55; oz += Math.cos(T * 1.2 + t.z * .3 + m * .4) * k * .4; }      // the wind, same as in the plant shader
+  ox *= t.s; oz *= t.s; o.x = t.x + ox * cs + oz * sn; o.z = t.z - ox * sn + oz * cs; o.r = lerp(a[3], b[3], f) * t.s; return o;
+}
+const TRUNK_GAP = .3;                            // from the bark to the middle of the climber
 function trunkNear(x, z, y, max) {
   let b = null, bd = max; const cx = Math.floor(x / 8), cz = Math.floor(z / 8), p = {};
-  for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) for (const t of TRUNK.grid.get(i + ',' + j) || []) { const h = y - t.y; if (h < -1.5 || h > t.h + 1.5) continue; trunkAt(t, Math.max(0, h), p); const d = Math.hypot(p.x - x, p.z - z) - t.r; if (d < bd) { bd = d; b = t; } }
+  for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) for (const t of TRUNK.grid.get(i + ',' + j) || []) { const h = y - t.y; if (h < -1.5 || h > t.h + 1.5) continue; trunkAt(t, Math.max(0, h), p); const d = Math.hypot(p.x - x, p.z - z) - p.r; if (d < bd) { bd = d; b = t; } }
   return b;
 }
 // ---- main entry. st: idle walk run climb tree air glide slide carry saw ko swim sit pull haul punch swing thrust throw wave cheer point dance
@@ -39,7 +48,7 @@ function animFace(g, st, dt, A, tired) {         // blinking, squinting with eff
 function animChar(g, st, dt, speed, moving) {
   const u = g.userData, p = u.p, G = g.position; dt = Math.max(dt, 1e-4);
   if (!u.an) u.an = { x: G.x, y: G.y, z: G.z, ry: g.rotation.y, spd: 0, vy: 0, fwd: 0, turn: 0, land: 0, lv: 0, t: 0, st: '', idle: 0, hold: {}, lean: 0, w: 0, sq: 0 };
-  const A = u.an; if (st !== A.st) { A.prev = A.st; A.st = st; A.t = 0; if (st === 'climb' || st === 'tree') A.hold = {}; } A.t += dt;
+  const A = u.an; if (st !== A.st) { A.prev = A.st; A.st = st; A.t = 0; if (st === 'climb' || st === 'tree') { A.hold = {}; A.th = A.ta = null; A.uh = A.ua = A.sl = 0; } } A.t += dt;
   let dx = G.x - A.x, dy = G.y - A.y, dz = G.z - A.z; if (Math.hypot(dx, dy, dz) > 4) dx = dy = dz = 0;
   const kv = damp(12, dt), sp = Math.hypot(dx, dz) / dt; A.spd += (Math.min(sp, 12) - A.spd) * kv; const vy0 = A.vy; A.vy += (clamp(dy / dt, -40, 40) - A.vy) * damp(18, dt);
   let dr = g.rotation.y - A.ry; while (dr > Math.PI) dr -= 6.2832; while (dr < -Math.PI) dr += 6.2832; A.turn += (clamp(dr / dt, -8, 8) - A.turn) * damp(8, dt); A.x = G.x; A.y = G.y; A.z = G.z; A.ry = g.rotation.y;
@@ -57,7 +66,7 @@ function animChar(g, st, dt, speed, moving) {
     hr = [0, s * .16 * W, c * .05 * W]; tr = [.03 + (run ? .07 : 0), -s * .3 * W, -c * .05 * W]; hd[1] += s * .14 * W; hd[0] -= bx * .6;
     aL = [s * (run ? .95 : .55) * W, 0, run ? -.2 : -.12]; aR = [-s * (run ? .95 : .55) * W, 0, run ? .2 : .12]; fL = (run ? -1.35 : -.35) - Math.max(0, -s) * .45 * W; fR = (run ? -1.35 : -.35) - Math.max(0, s) * .45 * W;
     if (st === 'carry') { aL = [-2.75, 0, -.22]; aR = [-2.75, 0, .22]; fL = fR = -.5; tr[1] *= .3; hr[2] *= 2; }
-  } else if (st === 'climb' || st === 'tree') { climbPose(g, u, A, st, dt, moving, tired, k); return; }
+  } else if (st === 'climb' || st === 'tree') { const T = st === 'tree' && trunkOf(u, G); if (T) trunkPose(g, u, A, T, dt, moving, tired, k); else climbPose(g, u, A, st, dt, moving, tired, k); return; }
   else if (st === 'air') {
     const f = sstep(-2, -11, A.vy), up = sstep(1, 6, A.vy), fl = Math.sin(GFX.t * 13), fc = Math.cos(GFX.t * 13);
     bx = .1 * up - .12 * f; aL = [lerp(-.9, -2.2, f) - up * .5 + fl * .55 * f, 0, -.75 - f * .5]; aR = [lerp(-.9, -2.2, f) - up * .5 - fl * .55 * f, 0, .75 + f * .5]; fL = fR = -.55;
@@ -126,19 +135,17 @@ function animChar(g, st, dt, speed, moving) {
     for (let i = 0; i < 2; i++) { let t = ph / 6.2832 + i * .5; t -= Math.floor(t); const r = t < .62 ? lerp(.5, .16, t / .62) : lerp(.16, .5, sstep(.62, 1, t)), lift = t < .62 ? 0 : Math.sin((t - .62) / .38 * Math.PI) * .1; _hw.copy(base).addScaledVector(_it, r); _hw.y += lift; _hp.set(cs * (i ? .5 : -.5), -1, -sn * (i ? .5 : -.5)); ik2(i ? p.armR : p.armL, i ? p.foreR : p.foreL, ARM, _hw, -1, _hp, damp(26, dt)); }
   }
 }
-// ---- climbing: rock (height field) or a trunk (cylinder). Each limb keeps its hold until the body has moved on
-const _cr = {}, _ca = new THREE.Vector3();
+// ---- climbing rock (height field). Each limb keeps its hold until the body has moved on
+const _ca = new THREE.Vector3();
 function climbPose(g, u, A, st, dt, moving, tired, k) {
-  const p = u.p, G = g.position, B = u.body; let T = null, ang = 1.45, gx = Math.sin(g.rotation.y), gz = Math.cos(g.rotation.y);
-  if (st === 'tree') { T = u.trunk || (dist2(G.x, G.z, L.lookout.x, L.lookout.z) < 2.6 ? { x: L.lookout.x, z: L.lookout.z, y: L.lookout.y, s: 1, ry: 0, h: 14, r: 1, c: [0] } : trunkNear(G.x, G.z, G.y, 2.2)); if (!T) st = 'climb'; }
-  if (!T) { const sl = slopeAt(G.x, G.z); ang = clamp(sl.ang, .3, 1.5); if (sl.ang > .2) { gx = sl.gx; gz = sl.gz; } }
+  const p = u.p, G = g.position, B = u.body; let ang = 1.45, gx = Math.sin(g.rotation.y), gz = Math.cos(g.rotation.y);
+  { const sl = slopeAt(G.x, G.z); ang = clamp(sl.ang, .3, 1.5); if (sl.ang > .2) { gx = sl.gx; gz = sl.gz; } }
   const ca = Math.cos(ang), sa = Math.sin(ang), rx = -gz, rz = gx;                 // (rx,rz) = left of the climber
   // where a limb wants to be: a sideways, b up along the surface
   const spot = (a, b, o) => {
-    if (T) { const h = Math.max(.05, G.y - T.y + b); trunkAt(T, h, _cr); const a0 = Math.atan2(-gx, -gz), w = clamp(a / Math.max(T.r, .1), -1.15, 1.15); const f = Math.max(.55, 1 - h / T.h * .45); return o.set(_cr.x + Math.sin(a0 + w) * T.r * f, T.y + h, _cr.z + Math.cos(a0 + w) * T.r * f); }
     const x = G.x + rx * a + gx * ca * b, z = G.z + rz * a + gz * ca * b; return o.set(x, getH(x, z), z);
   };
-  const ropeX = !T && ropeNear(G.x, G.z, true); let ra = 0; if (ropeX && ropeX.x != null) ra = clamp((ropeX.x - G.x) * rx + (ropeX.z - G.z) * rz, -.5, .5);
+  const ropeX = ropeNear(G.x, G.z, true); let ra = 0; if (ropeX && ropeX.x != null) ra = clamp((ropeX.x - G.x) * rx + (ropeX.z - G.z) * rz, -.5, .5);
   const R = { armL: ropeX ? [ra + .05, 1.4] : [.27, 1.4], armR: ropeX ? [ra - .05, 1.2] : [-.27, 1.4], legL: [.2, .12], legR: [-.2, .12] };
   const vx = (G.x - (A.cx == null ? G.x : A.cx)) / dt, vy = (G.y - (A.cy == null ? G.y : A.cy)) / dt, vz = (G.z - (A.cz == null ? G.z : A.cz)) / dt; A.cx = G.x; A.cy = G.y; A.cz = G.z;
   A.cu = (A.cu || 0) + (clamp(vy / sa, -4, 4) - (A.cu || 0)) * damp(10, dt); A.cs = (A.cs || 0) + (clamp(vx * rx + vz * rz, -4, 4) - (A.cs || 0)) * damp(10, dt);
@@ -152,15 +159,57 @@ function climbPose(g, u, A, st, dt, moving, tired, k) {
   if (worst && swing < 2) { const H = A.hold[worst], arm = worst[0] === 'a', busy = LIMB.some(n => A.hold[n].t < 1 && (n[0] === 'a') === arm); if (!busy) { H.f.copy(H.p); H.t = 0; H.r = .08; } }
   // body: chest to the wall, hips swinging under the hand that holds
   const hL = A.hold.armL, hR = A.hold.armR, bias = clamp(((hL.t < 1 ? -1 : 0) + (hR.t < 1 ? 1 : 0)), -1, 1); A.sw = (A.sw || 0) + (bias - (A.sw || 0)) * damp(7, dt);
-  const kb = damp(10, dt), out = T ? 0 : .3, tilt = T ? .06 : Math.PI / 2 - ang, br = Math.sin(GFX.t * (2 + tired * 4)), sh = tired ? Math.sin(GFX.t * 34) * .022 : 0;
+  const kb = damp(10, dt), out = .3, tilt = Math.PI / 2 - ang, br = Math.sin(GFX.t * (2 + tired * 4)), sh = tired ? Math.sin(GFX.t * 34) * .022 : 0;
   _iu.set(clamp(tilt, 0, 1.1), 0, A.sw * .1 + sh); B.quaternion.slerp(_iq.setFromEuler(_iu), kb); B.position.y += (out * ca + .02 - B.position.y) * kb; B.position.z += (-out * sa - B.position.z) * kb; B.position.x += (-A.sw * .05 - B.position.x) * kb;
   p.hips.position.y += (u.hipY + (v > .15 ? Math.abs(A.sw) * .04 : br * .008) - p.hips.position.y) * k; p.hips.position.x += (0 - p.hips.position.x) * k;
   poseQ(p.hips, .1, A.sw * .12, A.sw * .1, k); poseQ(p.torso, -.1 + br * .015, -A.sw * .22, -A.sw * .06, k); const lk = u.look || [0, 0]; poseQ(p.head, clamp(-.35 + lk[1] * .6, -.75, .5), clamp(lk[0], -.9, .9) + A.sw * .12, 0, damp(8, dt));
   g.updateMatrixWorld(true);
   for (const n of LIMB) {
-    const H = A.hold[n], arm = n[0] === 'a', L_ = n.endsWith('L'); if (H.t < 1) { H.t = Math.min(1, H.t + dt / dur); spot(R[n][0] + clamp(A.cs / Math.max(v, .1), -1, 1) * lead, R[n][1] + clamp(A.cu / Math.max(v, .1), -1, 1) * lead, _ca); const e = sstep(0, 1, H.t); H.p.lerpVectors(H.f, _ca, e); if (H.t >= 1) { H.f.copy(H.p); if (arm && !T && g === ME.g && Math.random() < .5) dust(H.p.x, H.p.y, H.p.z, 2, dustColor(H.p.x, H.p.z), { s: .07, sp: .3, up: -.2, life: .5, a: .5 }); } }
+    const H = A.hold[n], arm = n[0] === 'a', L_ = n.endsWith('L'); if (H.t < 1) { H.t = Math.min(1, H.t + dt / dur); spot(R[n][0] + clamp(A.cs / Math.max(v, .1), -1, 1) * lead, R[n][1] + clamp(A.cu / Math.max(v, .1), -1, 1) * lead, _ca); const e = sstep(0, 1, H.t); H.p.lerpVectors(H.f, _ca, e); if (H.t >= 1) { H.f.copy(H.p); if (arm && g === ME.g && Math.random() < .5) dust(H.p.x, H.p.y, H.p.z, 2, dustColor(H.p.x, H.p.z), { s: .07, sp: .3, up: -.2, life: .5, a: .5 }); } }
     const off = Math.sin(H.t < 1 ? H.t * Math.PI : 0) * .13 + (arm ? .035 : .05); _hw.copy(H.p); _hw.x -= gx * sa * off; _hw.z -= gz * sa * off; _hw.y += ca * off;
     const o = L_ ? 1 : -1; if (arm) _hp.set(rx * o * .9 - gx * .3, -.8, rz * o * .9 - gz * .3); else _hp.set(rx * o * .8 + gx * .4, .5, rz * o * .8 + gz * .4);
     ik2(p[n], p[(arm ? 'fore' : 'shin') + (L_ ? 'L' : 'R')], arm ? ARM : LEG, _hw, arm ? -1 : 1, _hp, damp(H.t < 1 ? 45 : 30, dt));
   }
+}
+
+// ---- climbing a trunk: arms round it, knees out, soles on the bark. A limb holds one spot while the body rises, then reaches for the next.
+// Fast way down = a slide with everything wrapped round the trunk.
+const _tk1 = {}, _tk2 = {}, _tk3 = {}, _sh = new THREE.Vector3(), STRIDE = .62, REACH = .32, GAIT = { armL: 0, legR: .1, armR: .5, legL: .6 };
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+function lookTrunk() { return { n: 'lookout', x: L.lookout.x, z: L.lookout.z, y: L.lookout.y - .2, s: 1, ry: 0, h: 14, r: .96, c: LOOK_K }; }
+function trunkOf(u, G) { return u.trunk || (dist2(G.x, G.z, L.lookout.x, L.lookout.z) < 2.6 ? lookTrunk() : trunkNear(G.x, G.z, G.y, 2.2)); }
+// how far round the trunk a limb gets: lat - joint to the side, dep - joint to the trunk's middle, len - reach
+function wrapFor(R, lat, dep, len, wide, side) { const top = Math.min(wide, Math.asin(Math.min(1, side / R))); for (let w = top; w > .12; w -= .06) if (Math.hypot(R * Math.sin(w) - lat, dep - R * Math.cos(w)) <= len) return w; return .12; }
+function trunkPose(g, u, A, T, dt, moving, tired, k) {
+  const p = u.p, G = g.position, B = u.body, gx = Math.sin(g.rotation.y), gz = Math.cos(g.rotation.y), rx = -gz, rz = gx, h = G.y - T.y; trunkAt(T, h + .1, _tk1); trunkAt(T, h + 1.3, _tk2);
+  const a0 = Math.atan2(G.x - _tk1.x, G.z - _tk1.z), lx = (_tk2.x - _tk1.x) / 1.2, lz = (_tk2.z - _tk1.z) / 1.2, lf = Math.atan(lx * gx + lz * gz), ls = Math.atan(lx * rx + lz * rz);
+  let dh = A.th == null ? 0 : h - A.th, da = A.ta == null ? 0 : wrapA(a0 - A.ta); if (Math.abs(dh) > 1 || Math.abs(da) > 1) dh = da = 0; A.th = h; A.ta = a0; const arc = da * (_tk1.r + TRUNK_GAP);
+  A.uh = (A.uh || 0) + (clamp(dh / dt, -6, 6) - (A.uh || 0)) * damp(10, dt); A.ua = (A.ua || 0) + (clamp(arc / dt, -4, 4) - (A.ua || 0)) * damp(10, dt); const v = Math.hypot(A.uh, A.ua);
+  const slide = A.uh < -1.9; A.sl = (A.sl || 0) + ((slide ? 1 : 0) - (A.sl || 0)) * damp(9, dt); if (!slide) A.P = (A.P || 0) + Math.hypot(dh, arc) / STRIDE;
+  const uh = v > .1 ? A.uh / v : 0, ua = v > .1 ? A.ua / v : 0, lead = v > .1 ? STRIDE * (1 - REACH) * .5 : 0, dur = clamp(STRIDE * REACH / Math.max(v, .1), .12, .34), sl = A.sl;
+  // ---- body: along the trunk, leaning back on the arms, rolling towards the arm that holds
+  const hL = A.hold.armL, hR = A.hold.armR, bias = sl > .5 ? 0 : (hL && hL.t < 1 ? -1 : 0) + (hR && hR.t < 1 ? 1 : 0); A.sw = (A.sw || 0) + (bias - (A.sw || 0)) * damp(8, dt);
+  const sw = A.sw, br = Math.sin(GFX.t * (2 + tired * 4)), shake = tired ? Math.sin(GFX.t * 34) * .02 : sl * Math.sin(GFX.t * 41) * .012, kb = damp(12, dt), push = v > .15 && sl < .5 ? Math.cos(A.P * Math.PI * 4) * .022 : br * .006;
+  _iu.set(lf - .02 * (1 - sl), 0, ls + sw * .05 + shake); B.quaternion.slerp(_iq.setFromEuler(_iu), kb); B.position.x += (-sw * .035 - B.position.x) * kb; B.position.y += (.02 - B.position.y) * kb; B.position.z += (-.02 * (1 - sl) - B.position.z) * kb;
+  p.hips.position.y += (u.hipY + push - .03 * sl - p.hips.position.y) * k; p.hips.position.x += (sw * .03 - p.hips.position.x) * k; p.torso.scale.set(1, 1, 1 + br * .008);
+  poseQ(p.hips, .12, sw * .1, sw * .1, k); poseQ(p.torso, -.08 + br * .012 + sl * .06, -sw * .2, -sw * .16, k);
+  const lk = u.look || [0, 0], up = clamp(A.uh, -1, 1); poseQ(p.head, clamp(-.12 - Math.max(0, up) * .2 + sl * .08 + lk[1] * .5, -.6, .5), clamp(lk[0] + sw * .15 + sl * .55, -1, 1), sw * .05, damp(8, dt));
+  g.updateMatrixWorld(true);
+  // ---- limbs
+  for (const n of LIMB) {
+    const arm = n[0] === 'a', L_ = n[3] === 'L', o = L_ ? 1 : -1, J = p[n], wide = arm ? 1.4 : .95, base = arm ? 1.12 : .14; _sh.setFromMatrixPosition(J.matrixWorld);
+    trunkAt(T, _sh.y - T.y, _tk3); const jx = _sh.x - _tk3.x, jz = _sh.z - _tk3.z, lat = Math.abs(jx * rx + jz * rz), dep = -(jx * gx + jz * gz), R0 = _tk3.r + (arm ? .035 : .055);
+    const w = wrapFor(R0, lat, dep, arm ? .47 : .38, wide, arm ? .46 : .36), goalH = h + base - (arm ? sl * .06 : -sl * .1) + uh * lead, goalA = a0 + o * w + ua * lead / (_tk1.r + TRUNK_GAP);
+    let H = A.hold[n]; const cyc = Math.floor((A.P || 0) + GAIT[n]);
+    if (!H) { const d = (GAIT[n] < .3 ? .12 : -.1); H = A.hold[n] = { h: h + base + d, a: a0 + o * w, fh: h + base + d - .25, fa: a0 + o * w * .5, t: 0, c: cyc }; }
+    if (sl > .5) { H.h += (goalH - H.h) * damp(25, dt); H.a += wrapA(goalA - H.a) * damp(25, dt); H.t = 1; H.c = cyc; }
+    else {
+      const eh = H.h - h - base, ea = wrapA(H.a - a0 - o * w); if (H.t >= 1 && (H.c !== cyc || Math.abs(eh) > .34 || Math.abs(ea) > .8)) { H.c = cyc; H.fh = H.h; H.fa = H.a; H.t = 0; }
+      if (H.t < 1) { H.t = Math.min(1, H.t + dt / dur); const e = sstep(0, 1, H.t); H.h = lerp(H.fh, goalH, e); H.a = H.fa + wrapA(goalA - H.fa) * e; if (H.t >= 1 && arm && g === ME.g && A.t > .3) { sfx('step'); trunkAt(T, H.h, _tk3); dust(_tk3.x + Math.sin(H.a) * _tk3.r, T.y + H.h, _tk3.z + Math.cos(H.a) * _tk3.r, 2, 0x8a5a34, { s: .05, sp: .4, up: -.3, life: .5, a: .7 }); } }
+    }
+    trunkAt(T, H.h, _tk3); const off = _tk3.r + (arm ? .035 : .055) + Math.sin(H.t * Math.PI) * (H.t < 1 ? (arm ? .1 : .07) : 0); _hw.set(_tk3.x + Math.sin(H.a) * off, T.y + H.h, _tk3.z + Math.cos(H.a) * off);
+    if (arm) _hp.set(rx * o - gx * .35, -.55, rz * o - gz * .35); else _hp.set(rx * o * 1.1 - gx * .1, .35, rz * o * 1.1 - gz * .1);
+    ik2(J, p[(arm ? 'fore' : 'shin') + n[3]], arm ? ARM : LEG, _hw, arm ? -1 : 1, _hp, A.t < .35 ? damp(16, dt) : damp(40, dt));
+  }
+  if (sl > .5 && g === ME.g && Math.random() < dt * 30) { const q = A.hold[Math.random() < .5 ? 'legL' : 'legR']; trunkAt(T, q.h, _tk3); dust(_tk3.x + Math.sin(q.a) * _tk3.r, T.y + q.h, _tk3.z + Math.cos(q.a) * _tk3.r, 2, 0x8a5a34, { s: .07, sp: .6, up: .6, life: .6, a: .7 }); }
 }

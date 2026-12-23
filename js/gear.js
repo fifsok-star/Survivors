@@ -8,7 +8,7 @@ let TOW = [];                                    // [[puller, pulled], ...] from
 const towOf = id => { const t = TOW.find(q => q[1] === id); return t ? t[0] : null; }, towBy = id => { const t = TOW.find(q => q[0] === id); return t ? t[1] : null; };
 const who = id => id === ME.id ? ME : OTH.get(id);
 const climbSpeed = () => has('axe') ? 1.25 : 1, climbCost = () => (has('axe') ? .75 : 1) * (ME.chalk > 0 ? .5 : 1);
-function gearReset() { TOW = []; Object.assign(ME, { chalk: 0, hookN: HOOK_USES, torchT: 150, zip: null, pulled: null, hauling: false, trunk: null, glide: false, emote: null, atk: 'punch', cd: 0, trunkA: 0 }); for (const p of PROJ) worldG.remove(p.m); PROJ.length = 0; for (const p of PINGS) scene.remove(p.g); PINGS.length = 0; MARKS.length = 0; LINEV.forEach(v => worldG.remove(v)); LINEV.clear(); }
+function gearReset() { TOW = []; Object.assign(ME, { chalk: 0, hookN: HOOK_USES, torchT: 150, zip: null, pulled: null, hauling: false, trunk: null, hop: null, glide: false, emote: null, atk: 'punch', cd: 0, trunkA: 0 }); for (const p of PROJ) worldG.remove(p.m); PROJ.length = 0; for (const p of PINGS) scene.remove(p.g); PINGS.length = 0; MARKS.length = 0; LINEV.forEach(v => worldG.remove(v)); LINEV.clear(); }
 
 // ---------------------------------------------------------------- models
 function gearModels(grp, cyl, sph, cone, rock) {
@@ -100,7 +100,7 @@ function swingMove(dt) {
   if (Z.gun && Z.on) { if (Math.random() < dt * 14) sfx('step'); Z.len = Math.min(Z.len, d + .6); Z.stuck = sp < .5 ? Z.stuck + dt : 0; if (Z.stuck > 1.2) { Z.on = false; Z.stuck = 0; } }      // jammed: the winch stops by itself
   me.ry = touch && Math.hypot(dx, dz) > .4 ? Math.atan2(dx, dz) : CAM.yaw; me.moving = touch ? sp > .4 : true; me.anim = touch && sl && sl.ang < .6 && !taut ? 'idle' : 'hang'; me.peak = me.y;
   if (Z.gun && d < 1.25 + (touch ? .5 : 0)) {    // arrived: hold the rock or the trunk
-    if (Z.tree) { me.zip = null; me.steep = false; me.x += dx * .3; me.z += dz * .3; trunkStart(Z.tree); me.treeH = clamp(Z.y - Z.tree.y - .6, .3, Z.tree.h - .1); return; }
+    if (Z.tree) { me.zip = null; me.steep = false; me.x += dx * .3; me.z += dz * .3; trunkStart(Z.tree); me.treeH = clamp(Z.y - Z.tree.y - .6, .35, Z.tree.h - .1); return; }
     const L_ = Math.hypot(dx, dz) || 1, n = { x: Z.x + dx / L_ * .35, z: Z.z + dz / L_ * .35 }; constrain(me.z, n); me.zip = null; if (Math.abs(groundAt(n.x, n.z) - me.y) < 3.2) { me.x = n.x; me.z = n.z; me.y = groundAt(n.x, n.z); me.air = false; me.vx = me.vy = me.vz = 0; } else ropeRelease(false); dust(me.x, me.y + .3, me.z, 6, dustColor(me.x, me.z)); sfx('ok'); return;
   }
   if (!Z.gun && iz > 0 && Z.len < 1.1 && Math.abs(getH(Z.x, Z.z) - Z.y) < 1) { me.zip = null; me.x = Z.x; me.z = Z.z; me.y = getH(Z.x, Z.z); me.air = false; me.vx = me.vy = me.vz = 0; sfx('ok'); return; }      // over the edge
@@ -122,29 +122,35 @@ function hookRay() {
 }
 // ---- any tree: up, down, around the trunk, a seat at the top
 const _tk = {};
-function trunkStart(t) { ME.mode = 'trunk'; ME.trunk = t; ME.treeH = clamp(ME.y - t.y, .3, 2); trunkAt(t, ME.treeH, _tk); ME.trunkA = Math.atan2(ME.x - _tk.x, ME.z - _tk.z); ME.slide = ME.air = false; sfx('wood'); }
+function trunkHop(d) { ME.hop = { x: ME.x, y: ME.y, z: ME.z, t: 0, d, a: ME.trunkA }; }      // glide from where I stand into the new place instead of jumping there
+function trunkStart(t) { ME.mode = 'trunk'; ME.trunk = t; ME.treeH = clamp(ME.y - t.y, .35, 2); ME.treeV = 0; trunkAt(t, ME.treeH, _tk); ME.trunkA = Math.atan2(ME.x - _tk.x, ME.z - _tk.z); trunkHop(.34); ME.slide = ME.air = false; sfx('wood'); }
+function trunkFace(dt, da) { CAM.yaw += da; const H = ME.hop; if (H && H.t < 1) CAM.yaw += wrapA(ME.trunkA + Math.PI - CAM.yaw) * damp(9, dt); }      // look at the trunk while grabbing it and turn together with it
+function trunkHopMove(dt) { const me = ME, H = me.hop; if (!H) return; H.t = Math.min(1, H.t + dt / H.d); const e = sstep(0, 1, H.t); me.x = lerp(H.x, me.x, e); me.y = lerp(H.y, me.y, e) + Math.sin(H.t * Math.PI) * .1; me.z = lerp(H.z, me.z, e); if (H.t >= 1) me.hop = null; }
 function trunkMove(dt) {
   const me = ME, t = me.trunk, mx = maxSta(); if (!t || mx <= 5) { me.mode = ''; return; }
   let iz = 0, ix = 0; if (!invOpen && !ui.paused) { iz = (KEY.KeyW || KEY.ArrowUp ? 1 : 0) - (KEY.KeyS || KEY.ArrowDown ? 1 : 0); ix = (KEY.KeyD || KEY.ArrowRight ? 1 : 0) - (KEY.KeyA || KEY.ArrowLeft ? 1 : 0); }
   const jump = KEY.Space && !KEY._jl; me.steep = false;
   if (me.mode === 'perch') {
-    trunkAt(t, t.h, _tk); me.x = _tk.x; me.z = _tk.z; me.y = t.y + t.h; me.ry = CAM.yaw; me.anim = 'sit'; me.sit = true; me.moving = false; me.hun = Math.min(60, me.hun); me.sta = Math.min(mx, me.sta + 8 * dt);
-    if (iz < 0) { me.mode = 'trunk'; me.treeH = t.h - .15; me.trunkA = CAM.yaw + Math.PI; }
+    trunkAt(t, t.h, _tk); me.x = _tk.x; me.z = _tk.z; me.y = t.y + t.h; me.ry = CAM.yaw; me.anim = 'sit'; me.sit = true; me.moving = false; me.hun = Math.min(60, me.hun); me.sta = Math.min(mx, me.sta + 8 * dt); trunkHopMove(dt);
+    if (iz < 0 && !me.hop) { me.mode = 'trunk'; me.treeH = t.h - .15; me.treeV = 0; me.trunkA = CAM.yaw + Math.PI; trunkHop(.45); }
   } else {
-    me.trunkA -= ix * 1.5 * dt / Math.max(.5, t.r + .3); me.treeH += iz * (iz > 0 ? 2.15 : 3) * climbSpeed() * dt; me.moving = !!(iz || ix); if (me.boost <= 0) me.sta -= (iz > 0 ? 4.2 : me.moving ? 1.8 : .5) * climbCost() * dt;
-    trunkAt(t, Math.max(0, me.treeH), _tk); const f = Math.max(.55, 1 - me.treeH / t.h * .45), r = t.r * f + .3; me.x = _tk.x + Math.sin(me.trunkA) * r; me.z = _tk.z + Math.cos(me.trunkA) * r; me.y = t.y + me.treeH; me.ry = me.trunkA + Math.PI; me.anim = 'tree';
-    if (me.treeH >= t.h) { me.mode = 'perch'; sfx('ok'); hint('h_perch'); return; }
-    const g = getH(me.x, me.z); if (me.treeH <= .05 || (iz < 0 && me.y <= g)) { me.mode = ''; me.x = _tk.x + Math.sin(me.trunkA) * (r + .25); me.z = _tk.z + Math.cos(me.trunkA) * (r + .25); me.y = getH(me.x, me.z); return; }
-    if (me.sta <= 0) { me.sta = 0; me.mode = ''; me.air = true; me.peak = me.y; me.vy = 0; me.vx = Math.sin(me.trunkA) * 1.6; me.vz = Math.cos(me.trunkA) * 1.6; toast(T('t_slip'), 'bad'); return; }
+    if (me.hop) iz = ix = 0;
+    // pull with the arms, push with the legs: the speed pulses with the reaching; holding S lets go into a slide
+    const an = me.g && me.g.userData.an, beat = an ? 1 - .38 * Math.cos((an.P || 0) * Math.PI * 4) : 1, want = iz > 0 ? 1.55 * climbSpeed() * beat : iz < 0 ? -3.3 : 0; me.treeV = (me.treeV || 0) + (want - (me.treeV || 0)) * damp(iz < 0 ? 5 : 14, dt);
+    trunkAt(t, Math.max(0, me.treeH), _tk); const da = -ix * .95 * dt / Math.max(.45, _tk.r + TRUNK_GAP); me.trunkA += da; me.treeH += me.treeV * dt; me.moving = !!(iz || ix); if (me.boost <= 0) me.sta -= (iz > 0 ? 3 : ix ? 1.8 : iz < 0 ? .9 : .5) * climbCost() * dt; trunkFace(dt, da);
+    trunkAt(t, Math.max(0, me.treeH), _tk); const r = _tk.r + TRUNK_GAP; me.x = _tk.x + Math.sin(me.trunkA) * r; me.z = _tk.z + Math.cos(me.trunkA) * r; me.y = t.y + me.treeH; me.ry = me.trunkA + Math.PI; me.anim = 'tree'; const ground = getH(me.x, me.z); trunkHopMove(dt);
+    if (me.treeH >= t.h) { me.mode = 'perch'; trunkHop(.5); sfx('ok'); hint('h_perch'); return; }
+    if (!me.hop && (me.treeH <= .05 || (iz < 0 && me.y <= ground))) { if (me.treeV < -2) { sfx('step'); dust(me.x, ground + .1, me.z, 6, dustColor(me.x, me.z), { s: .16, sp: 1.2, up: .5, life: .6, a: .5 }); } me.mode = ''; me.x = _tk.x + Math.sin(me.trunkA) * (r + .25); me.z = _tk.z + Math.cos(me.trunkA) * (r + .25); me.y = getH(me.x, me.z); return; }
+    if (me.sta <= 0) { me.sta = 0; me.mode = ''; me.hop = null; me.air = true; me.peak = me.y; me.vy = 0; me.vx = Math.sin(me.trunkA) * 1.6; me.vz = Math.cos(me.trunkA) * 1.6; toast(T('t_slip'), 'bad'); return; }
   }
-  if (jump) { KEY._jl = true; me.mode = ''; me.air = true; me.peak = me.y; me.noFall = false; me.vy = 5.2; me.vx = Math.sin(CAM.yaw) * 5; me.vz = Math.cos(CAM.yaw) * 5; me.sta = Math.max(0, me.sta - 4); sfx('whoosh'); }
+  if (jump) { KEY._jl = true; me.mode = ''; me.hop = null; me.air = true; me.peak = me.y; me.noFall = false; me.vy = 5.2; me.vx = Math.sin(CAM.yaw) * 5; me.vz = Math.cos(CAM.yaw) * 5; me.sta = Math.max(0, me.sta - 4); sfx('whoosh'); }
 }
 function trunkInteract() {
   const me = ME, t = me.trunk, W = WS; if (me.mode === 'trunk') return { label: T('i_tree_keys'), go: () => { } };
   const palm = t.n.startsWith('palm'), leafy = t.n.startsWith('jtree');
   if ((palm || leafy) && !W.picked[t.key]) return { label: T('i_fruit') + ' ' + (palm ? '🥥' : '🍌'), hold: .6, anim: 'sit', go: () => { if (invFull()) return hint('t_full'); act({ k: 'fruit', key: t.key, it: palm ? 'coconut' : 'banana' }); } };
   if (!W.scouted[t.key]) return { label: '👀 ' + T('i_scout'), hold: 1.2, anim: 'sit', go: () => act({ k: 'scout', key: t.key, x: me.x, z: me.z }) };
-  return { label: T('i_climbdown'), go: () => { me.mode = 'trunk'; me.treeH = t.h - .2; me.trunkA = CAM.yaw + Math.PI; } };
+  return { label: T('i_climbdown'), go: () => { me.mode = 'trunk'; me.treeH = t.h - .2; me.treeV = 0; me.trunkA = CAM.yaw + Math.PI; trunkHop(.45); } };
 }
 
 // ---------------------------------------------------------------- using things
