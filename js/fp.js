@@ -125,7 +125,7 @@ function updateCameraFP(dt) {
   if (me.anim === 'climb' || me.anim === 'slide') { const sl = slopeAt(me.x, me.z); ox = -sl.gx * .5; oz = -sl.gz * .5; eh = 1.45; }
   else if (me.anim === 'ko') eh = .45; else if (me.anim === 'sit') eh = 1.05; else if (me.anim === 'swim') eh = 1.5; else if (me.anim === 'lift') { eh = 1.22; ox = -Math.sin(me.ry) * .12; oz = -Math.cos(me.ry) * .12; } else if (me.anim === 'carry' && me.g && me.g.userData.log) { const o = me.g.userData.logArm === 'armR' ? -.16 : .16; ox = Math.cos(me.ry) * o; oz = -Math.sin(me.ry) * o; }
   else if (me.moving && !me.air) eh += Math.abs(Math.sin(VM.bob)) * .045;
-  const x = me.x + ox, y = Math.max(me.y + eh, getH(me.x + ox, me.z + oz) + .35), z = me.z + oz;
+  const x = me.x + ox, y = Math.max(me.y + eh, getH(me.x + ox, me.z + oz) + .35, me.drownT || me.ko ? -99 : waterY(me.x + ox, me.z + oz) + .32), z = me.z + oz;
   if (me.anim === 'tree') { const T_ = me.g && trunkOf(me.g.userData, me), an = me.g && me.g.userData.an, sw = an ? (an.sw || 0) * .03 : 0; let bx = x, bz = z; if (T_ && !me.hop) { trunkAt(T_, me.y - T_.y + 1.4, _tc3); bx = _tc3.x - Math.sin(me.ry) * (_tc3.r + TRUNK_GAP); bz = _tc3.z - Math.cos(me.ry) * (_tc3.r + TRUNK_GAP); } const q = me.hop ? 0 : 1; VM.tb = (VM.tb || 0) + (q - (VM.tb || 0)) * damp(9, dt); bx = lerp(x, bx, VM.tb); bz = lerp(z, bz, VM.tb); camera.position.set(bx - Math.sin(me.ry) * .4 + Math.cos(me.ry) * sw, me.y + 1.42, bz - Math.cos(me.ry) * .4 - Math.sin(me.ry) * sw); camera.lookAt(camera.position.x + fx * Math.cos(p), camera.position.y - Math.sin(p), camera.position.z + fz * Math.cos(p)); return; }
   camera.position.set(x, y, z);
   camera.lookAt(x + fx * Math.cos(p), y - Math.sin(p), z + fz * Math.cos(p));

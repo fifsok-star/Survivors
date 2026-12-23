@@ -171,13 +171,13 @@ void main(){ vec2 uv=(vW.xz-vec2(${WB.x0.toFixed(1)},${WB.z0.toFixed(1)}))/vec2(
  vec2 q=vW.xz*.35+uFlow*uT; float w=n(q+uT*.25)+n(q*2.3-uT*.3)*.5; vec3 c=mix(uA,uB,smoothstep(.0,.75,d));
  float sp=smoothstep(1.02,1.12,w); c+=sp*.35; float foam=smoothstep(.16,.02,d+ (w-.7)*.07+sin(uT*1.5+vW.x*.3)*.02)*step(.5,uUseD); c=mix(c,vec3(1.),clamp(foam,0.,1.)*.85);
  float streak=smoothstep(.8,1.,n(vec2(vW.x*.9, vW.z*.15)+uFlow*uT*2.))*(1.-step(.5,uUseD)); c=mix(c,vec3(1.),streak*.5);
- vec3 V=normalize(cameraPosition-vW); vec2 e=vec2(.35,0.); float n0=n(q*1.7+uT*.4); vec3 N=normalize(vec3((n0-n(q*1.7+e.xy+uT*.4))*.55,1.,(n0-n(q*1.7+e.yx+uT*.4))*.55)); float fr=pow(1.-max(dot(V,N),0.),4.); c=mix(c,uFog*1.05,fr*.6); float gl=pow(max(dot(N,normalize(V+normalize(uSun))),0.),260.); c+=uSunC*gl*1.4;
+ vec3 V=normalize(cameraPosition-vW); vec2 e=vec2(.35,0.); float n0=n(q*1.7+uT*.4); vec3 N=normalize(vec3((n0-n(q*1.7+e.xy+uT*.4))*.55,1.,(n0-n(q*1.7+e.yx+uT*.4))*.55)); bool below=cameraPosition.y<vW.y; if(below) N.y=-N.y; float fr=pow(1.-max(dot(V,N),0.),4.); c=mix(c,uFog*1.05,fr*.6); float gl=pow(max(dot(N,normalize(V+normalize(uSun))),0.),260.); c+=uSunC*gl*1.4;
  float fd=length(vW-cameraPosition); float f=1.-exp(-uFogD*uFogD*fd*fd); c=mix(c,uFog,f); gl_FragColor=vec4(c, mix(.9,.72,foam)*mix(.62,.93,smoothstep(0.,.5,d)) + sp*.1); }`;
 function buildWater() {
   const D = new Uint8Array(GW * GH);
   for (let i = 0; i < GW * GH; i++) D[i] = clamp(-HG[i] / 5, 0, 1) * 255;
   const dt = new THREE.DataTexture(D, GW, GH, THREE.LuminanceFormat); dt.minFilter = dt.magFilter = THREE.LinearFilter; dt.needsUpdate = true;
-  const mk = (a, b, flow, useD) => new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false,
+  const mk = (a, b, flow, useD) => new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uT: { value: 0 }, uD: { value: dt }, uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) }, uFog: { value: new THREE.Color(0xbfe3f5) }, uFogD: { value: .004 }, uFlow: { value: new THREE.Vector2(flow[0], flow[1]) }, uUseD: { value: useD }, uSun: LOOK.uSun, uSunC: { value: sun.color } } });
   GFX.mkWater = mk; waterMat = mk(0x3fe0d0, 0x1273c4, [.2, .1], 1);
   const g = new THREE.PlaneGeometry(2600, 2600, 90, 90); g.rotateX(-Math.PI / 2);
@@ -219,6 +219,8 @@ function updateMood(z, dt, px, py, pz) {
   const d = skyMat.uniforms.uSun.value.set(lerp(a.dir[0], b.dir[0], t), lerp(a.dir[1], b.dir[1], t), lerp(a.dir[2], b.dir[2], t)).normalize();
   sun.target.position.set(px, py, pz); sun.position.set(px + d.x * 120, py + d.y * 120, pz + d.z * 120);
   skyMesh.position.copy(camera.position);
+  // head under the surface: everything drowns in blue
+  { const w = phase === 'play' ? waterY(camera.position.x, camera.position.z) : -99, un = w > -90 && camera.position.y < w + wavesAt(camera.position.x, camera.position.z, GFX.t) - .02; if (un) { scene.fog.color.setHex(0x1c7fa8); scene.fog.density = .11; skyMat.uniforms.uTop.value.setHex(0x2f9cc4); skyMat.uniforms.uHor.value.setHex(0x1c7fa8); } }
   for (const m of [waterMat, ...streamMats]) { m.uniforms.uT.value = GFX.t; m.uniforms.uFog.value.copy(scene.fog.color); m.uniforms.uFogD.value = scene.fog.density; }
   if (SET.lap) lapFar();
   for (const c of clouds) { c.position.x += c.userData.v * dt; if (c.position.x > 800) c.position.x = -800; }

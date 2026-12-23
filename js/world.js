@@ -105,6 +105,12 @@ function climbDir(x, z, sl) {
   for (const w of [0, .5, 1.2, 4]) { const dx = sl.gx + lx / lt * w, dz = sl.gz + lz / lt * w, m = Math.hypot(dx, dz) || 1, r = (dx * lx + dz * lz) / m; if (r >= ts * .6 || w === 4) { _cd.x = dx / m; _cd.z = dz / m; _cd.k = clamp(sa / Math.max(r, .3), ca * .35, Math.max(ca * 1.7, .3)); break; } }
   return _cd;
 }
+// height of the water surface at a place (sea, streams, oases), -99 = no water there
+function waterY(x, z) {
+  if (L) { for (let i = 0; i < STREAMS.length; i++) if (Math.abs(z - STREAMS[i].z) < STREAMS[i].w / 2 + 1 && Math.abs(x - L.bridges[i].x) < halfW(STREAMS[i].z) + 12) { const y = L.bridges[i].level; if (getH(x, z) < y) return y; } for (const o of OASES) if (dist2(x, z, o.x, o.z) < o.r + 1.4 && getH(x, z) < o.y) return o.y; }
+  return getH(x, z) < 0 ? 0 : -99;
+}
+const wavesAt = (x, z, t) => Math.sin(x * .12 + t * 1.1) * .16 + Math.cos(z * .1 + t * .9) * .14;      // same as in the water shader
 function streamLevel(i) { const s = STREAMS[i]; return getH(pathX(s.z), s.z - s.w / 2 - 3) - 1.0; }
 function ledgeZ(i, x) { return wallEnd(i, x || 0) + 4; }                  // a safe spot on the plateau above wall i
 

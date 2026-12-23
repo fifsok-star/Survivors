@@ -259,12 +259,12 @@ function updateMe(dt) {
   const prevZ = me.z, n = { x: me.x, z: me.z };
   if (me.air) {
     me.vy -= 23 * dt; glideAir(dt); n.x += me.vx * dt; n.z += me.vz * dt; constrain(prevZ, n); me.x = n.x; me.z = n.z; me.y += me.vy * dt; me.peak = Math.max(me.peak, me.y); me.anim = me.glide ? 'glide' : 'air';
-    const g = groundAt(me.x, me.z);
-    if (me.y <= g) { me.y = g; me.air = false; const sea = g < -.6; if (!sea && !me.noFall) hurt(me.peak - g); me.noFall = false; if (me.peak - g > 1.5) sfx('thud'); if (!sea && me.vy < -5) dust(me.x, g + .05, me.z, me.vy < -12 ? 14 : 7, dustColor(me.x, me.z), { s: .26, sp: 1.8 }); if (me.vy < -13) CAM.shake = Math.max(CAM.shake || 0, .3); me.glide = false; me.vx = me.vz = 0; }
+    const wy = onBridge(me.x, me.z) ? -99 : waterY(me.x, me.z), g = Math.max(groundAt(me.x, me.z), wy > -90 ? wy - 1.15 : -99);
+    if (me.y <= g) { me.y = g; me.air = false; const sea = g < wy - .6; if (sea) { sfx('step'); dust(me.x, wy + .1, me.z, 14, 0xe8fbff, { s: .16, sp: 2.4, up: 3, life: .6 }); } if (!sea && !me.noFall) hurt(me.peak - g); me.noFall = false; if (me.peak - g > 1.5) sfx('thud'); if (!sea && me.vy < -5) dust(me.x, g + .05, me.z, me.vy < -12 ? 14 : 7, dustColor(me.x, me.z), { s: .26, sp: 1.8 }); if (me.vy < -13) CAM.shake = Math.max(CAM.shake || 0, .3); me.glide = false; me.vx = me.vz = 0; }
     return;
   }
   const sl = slopeAt(me.x, me.z), brd = onBridge(me.x, me.z), g0 = groundAt(me.x, me.z);
-  const swim = g0 < -1.05, steep = sl.ang > .73 && !brd && !swim; me.steep = steep; if (!steep) me.glide = false;
+  const wy = brd ? -99 : waterY(me.x, me.z), swim = wy > -90 && g0 < wy - 1.05, sea = wy === 0, bank = STREAMS.some((s, i) => Math.abs(me.z - s.z) < s.w / 2 + 2 && Math.abs(me.x - L.bridges[i].x) < halfW(s.z) + 2), steep = sl.ang > .73 && !brd && !swim && !bank; me.steep = steep; if (!steep) me.glide = false;
   if (me.slide && (!steep || (me.sta > 12 && pitonNear(me.x, me.y, me.z)))) { me.slide = false; hurt((me.slideTop - me.y) * .55); }
   if (steep && (me.sta <= 0 || me.slide)) {                     // out of stamina: slide down
     if (!me.slide) { me.slide = true; me.slideTop = me.y; toast(T('t_slip'), 'bad'); }
@@ -300,11 +300,14 @@ function updateMe(dt) {
   if (carry) carryHold(n, dt, carry, wx, wz, moving); else if (holding) carryWait(n, dt, WS.logs.find(l => l.car.includes(me.id)));
   constrain(prevZ, n);
   const ns = slopeAt(n.x, n.z);
-  me.x = n.x; me.z = n.z; me.y = Math.max(groundAt(me.x, me.z), swim ? -1.15 : -99);
+  me.x = n.x; me.z = n.z; me.y = Math.max(groundAt(me.x, me.z), swim ? wy - 1.15 + wavesAt(me.x, me.z, GFX.t) * .8 : -99);
+  if (swim && !sea) {                                           // a stream carries you along and throws you out on the bank you came from
+    drain(3); me.sta = Math.max(0, me.sta); me.anim = 'swim'; me.x -= 2.6 * dt; washAway(dt); return;
+  }
   if (swim) {                                                   // deep water: tire quickly, then sink and drown
     drain(moving ? 11 : 6); me.anim = 'swim'; me.sta = Math.max(0, me.sta);
     if (me.sta <= 0) {
-      if (!me.drownT) { toast(T('t_sinking'), 'bad'); sfx('hurt'); } me.drownT = (me.drownT || 0) + dt; me.y = -1.15 - me.drownT * .75; $('vign').classList.add('water');
+      if (!me.drownT) { toast(T('t_sinking'), 'bad'); sfx('hurt'); } me.drownT = (me.drownT || 0) + dt; me.y -= me.drownT * .75; $('vign').classList.add('water');
       if (me.drownT > 3.2) { $('vign').classList.remove('water'); me.inj = Math.min(90, me.inj + 15); knockOut(); me.drownT = 0; me.koT = 8; toast(T('t_drown'), 'bad'); }
     } else if (me.drownT) { me.drownT = 0; $('vign').classList.remove('water'); }
     return;
@@ -315,14 +318,15 @@ function updateMe(dt) {
   me.sta = clamp(me.sta, 0, mx);
   me.anim = carry ? 'carry' : holding ? 'lift' : moving ? (sprint ? 'run' : 'walk') : 'idle';
   if (KEY.Space && !KEY._jl && me.sta > 5 && !holding) { KEY._jl = true; me.air = true; me.peak = me.y; me.vy = 7.2; me.vx = wx * sp; me.vz = wz * sp; me.sta -= 5; }
-  // streams wash you back unless there is a bridge
-  for (let i = 0; i < STREAMS.length; i++) {
-    const s = STREAMS[i], dz = me.z - s.z;
-    if (Math.abs(dz) > s.w / 2 + 1.5) me.side[i] = dz < 0 ? -1 : 1;
-    else if (Math.abs(dz) < s.w / 2 - 1 && !brd && me.y < L.bridges[i].level + .1) { me.washT += dt; if (me.washT > .45) { me.washT = 0; me.z = s.z + me.side[i] * (s.w / 2 + 3); me.x += 3; me.y = groundAt(me.x, me.z); me.sta = Math.max(0, me.sta - 22); toast(T('t_wash'), 'bad'); sfx('hurt'); } }
-  }
+  washSide();
   // campfire rest
   if (!moving) for (const c of L.camps) if (dist2(me.x, me.z, c.x, c.z) < 4.5 && Math.abs(me.y - c.y) < 3) { me.inj = Math.max(0, me.inj - dt * 2.2); me.sta = Math.min(maxSta(), me.sta + 6 * dt); me.sit = true; me.anim = 'sit'; }
+}
+// streams wash you back unless there is a bridge
+function washSide() { for (let i = 0; i < STREAMS.length; i++) { const dz = ME.z - STREAMS[i].z; if (Math.abs(dz) > STREAMS[i].w / 2 + 1.5) ME.side[i] = dz < 0 ? -1 : 1; } ME.washT = Math.max(0, ME.washT - .01); }
+function washAway(dt) {
+  const me = ME; me.washT += dt; if (me.washT < 1.2) return; const i = Math.abs(me.z - STREAMS[0].z) < Math.abs(me.z - STREAMS[1].z) ? 0 : 1, s = STREAMS[i], q = freeSpot({ x: me.x, z: s.z + (me.side[i] || -1) * (s.w / 2 + 3) }, .4, L.bridges[i].level + 1);
+  me.washT = 0; me.x = q.x; me.z = q.z; me.y = groundAt(me.x, me.z); me.sta = Math.max(0, me.sta - 18); toast(T('t_wash'), 'bad'); sfx('hurt');
 }
 function myState() { const h = ME.quick[ME.sel], ly = Math.atan2(Math.sin(CAM.yaw - ME.ry), Math.cos(CAM.yaw - ME.ry)); return { l: [+(Math.abs(ly) > 2 ? 0 : ly).toFixed(2), +CAM.pitch.toFixed(2)], zp: ME.zip ? [+ME.zip.x.toFixed(2), +ME.zip.y.toFixed(2), +ME.zip.z.toFixed(2), ME.zip.gun ? -1 : ME.zip.line || 0, ME.zip.gun ? 0 : +(ME.zip.max - ME.zip.len).toFixed(1)] : 0, i: ME.id, x: +ME.x.toFixed(2), y: +ME.y.toFixed(2), z: +ME.z.toFixed(2), r: +ME.ry.toFixed(2), a: myAnim(), m: ME.moving ? 1 : 0, s: Math.round(ME.sta), mx: Math.round(maxSta()), k: ME.ko ? 1 : 0, h: h || '', f: (ME.sawing ? 1 : 0) | (has('saw') ? 2 : 0) | (ME.hauling ? 4 : 0) }; }
 function myAnim() { if (ME.punch > 0) return ME.atk; if (USE && !ME.steep && !ME.air && !ME.sit && !ME.mode) { if (USE.kind === 'aim') return USE.t === 'sling' ? 'draw' : 'cock'; if (USE.kind === 'do') return USE_POSE[USE.t]; } if (ME.emote && ME.anim === 'idle') return ME.emote.a; return ME.anim; }
@@ -455,7 +459,7 @@ function updateCameraBase(dt) {
   let d = CAM.dist + CAM.dz;
   for (let k = 1; k <= 14; k++) { const t = k / 14 * (CAM.dist + CAM.dz), x = me.x - fx * cp * t, z = me.z - fz * cp * t, y = ty + sp * t; if (y < getH(x, z) + .35 || (t > .7 && insideCol(x, y, z, .28))) { d = Math.max(.8, (k - 1) / 14 * (CAM.dist + CAM.dz) - .15); break; } }
   CAM.cd = CAM.cd == null ? d : CAM.cd + (d - CAM.cd) * Math.min(1, dt * (d < CAM.cd ? 20 : 4));
-  const x = me.x - fx * cp * CAM.cd, z = me.z - fz * cp * CAM.cd; let y = ty + sp * CAM.cd; y = Math.max(y, getH(x, z) + .4, .35);
+  const x = me.x - fx * cp * CAM.cd, z = me.z - fz * cp * CAM.cd; let y = ty + sp * CAM.cd; y = Math.max(y, getH(x, z) + .4, me.drownT ? -9 : waterY(x, z) + .5);
   camera.position.set(x, y, z); camera.lookAt(me.x + fx * 1.2, ty + .15, me.z + fz * 1.2);
   if (ME.g) { const close = CAM.cd < 1.45; ME.g.visible = !close; }      // never fill the screen with your own head when the camera is pressed against a wall
 }
