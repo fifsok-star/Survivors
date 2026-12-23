@@ -20,6 +20,7 @@ def skeleton():
     b.sph(BONE, .17, (0, 0, 0), (1.25, .7, .55), seg=10, rings=7)
     for s in (-1, 1):
         b.sph(BONE2, .1, (s * .13, .02, .04), (.8, .5, 1.1), seg=8, rings=5)
+        b.sph(HOLE, .045, (s * .1, -.09, -.02), seg=6, rings=4)
     b.cyl(BELT, .2, .2, .06, (0, 0, .1), seg=12, scale=(1.1, .8, 1))
     b.box(GOLDB, (.08, .03, .07), (0, -.17, .1))
     b.box(RAG2, (.36, .2, .16), (0, .02, -.04), (0, 0, 0))           # torn trousers
@@ -28,7 +29,6 @@ def skeleton():
     hips = b.obj('sk_hips', body, (0, 0, .98))
     # spine + ribs + shoulders
     b = B()
-    for k in range(3): b.sph(BONE2, .065, (0, .03, -.04 + k * .07), (1.2, 1, .7), seg=8, rings=5)   # lumbar vertebrae
     for k in range(7):
         b.cyl(BONE, .042, .042, .055, (0, .03, .04 + k * .085), seg=7)
         b.box(BONE2, (.05, .05, .03), (0, .07, .05 + k * .085))
