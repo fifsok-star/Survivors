@@ -12,6 +12,7 @@ A co-op climbing adventure for 2–6 players that runs in the browser. Your plan
 - **Intro:** a 20-second in-engine cutscene of the plane's crash landing (skippable).
 - **Giant pirate skeletons** roam a few spots: they chase, grab and throw players. Beat them together – punches (harder with a shovel), flares burn them, a grabbed player mashes E to break free. They drop treasure.
 - **Jungle tasks.** Build a footbridge by carrying logs together, read the totem order from the top of the lookout tree, hold pressure plates at the same time to win the two-man saw, cut the fallen tree together, lash a bigger bridge with rope – and then the mountain appears.
+- **Solid, breakable rocks.** Jump onto boulders and use them as steps; stones and bombs hit rocks and trees instead of flying through; a coconut bomb blows rocks to pieces that roll down the slope. Everybody in the room sees the same rocks gone.
 - **Climbing with friends.** Steep walls are climbed automatically; run out of stamina and you slide down. Hammer pitons for resting spots, fix ropes on stakes for the rest of the crew, boost a teammate from below or pull them over the edge. Pits can only be left on a rope.
 - **Items:** 3 quick slots + a 6-slot backpack. Dropped things tumble down slopes, so somebody has to go back for them.
 - **Treasure maps:** find a map and a shovel, look for the X and dig.
@@ -33,6 +34,7 @@ Add `?local=1` to test several players in tabs of one browser without the PeerJS
 
 - `js/world.js` – terrain maths and the static layout of the island
 - `js/gfx.js` – rendering, models, vegetation, characters
+- `js/smash.js` – rocks: shape, standing on them, breaking, flying pieces
 - `js/host.js` – host-side authority over the shared world
 - `js/game.js`, `js/ui.js` – player, interactions, HUD, menus
 - `js/i18n.js` – translations

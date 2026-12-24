@@ -102,7 +102,7 @@ function collide(p, rad, y) {                   // push a point out of nearby cy
   const cx = Math.floor(p.x / 8), cz = Math.floor(p.z / 8);
   for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
     const a = GFX.colGrid.get(i + ',' + j); if (!a) continue;
-    for (const c of a) { if (y != null && y > c[3] - .15) continue; const dx = p.x - c[0], dz = p.z - c[1], d = Math.hypot(dx, dz), m = c[2] + rad; if (d < m) { if (d < 1e-4) { p.x += m; continue; } const e = m - d > .4 ? d + .12 : m; p.x = c[0] + dx / d * e; p.z = c[1] + dz / d * e; } }
+    for (const c of a) { if (y != null && y > c[3] - (c[4] ? 0 : .15)) continue; const dx = p.x - c[0], dz = p.z - c[1], d = Math.hypot(dx, dz), m = c[2] + rad; if (d < m) { if (y != null && c[4] && !rockBlocks(c[4], p.x, p.z, rad, y)) continue; if (d < 1e-4) { p.x += m; continue; } const e = m - d > .4 ? d + .12 : m; p.x = c[0] + dx / d * e; p.z = c[1] + dz / d * e; } }
   }
 }
 function insideCol(x, y, z, pad) {
@@ -215,7 +215,7 @@ function updateMood(z, dt, px, py, pz) {
   lc(a.top, b.top, skyMat.uniforms.uTop.value); lc(a.hor, b.hor, skyMat.uniforms.uHor.value); lc(a.fog, b.fog, scene.fog.color); lc(a.sun, b.sun, sun.color);
   skyMat.uniforms.uSunC.value.copy(sun.color);
   scene.fog.density = lerp(a.fd, b.fd, t) * [1.5, 1.15, 1, .85][SET.dist];
-  sun.intensity = lerp(a.si, b.si, t); hemi.color.copy(skyMat.uniforms.uHor.value); hemi.intensity = .62;
+  sun.intensity = lerp(a.si, b.si, t); hemi.color.copy(skyMat.uniforms.uHor.value); hemi.intensity = lerp(a.hemi || .62, b.hemi || .62, t);   // the dark roots and the volcano need more light from the sky to be readable
   const d = skyMat.uniforms.uSun.value.set(lerp(a.dir[0], b.dir[0], t), lerp(a.dir[1], b.dir[1], t), lerp(a.dir[2], b.dir[2], t)).normalize();
   sun.target.position.set(px, py, pz); sun.position.set(px + d.x * 120, py + d.y * 120, pz + d.z * 120);
   skyMesh.position.copy(camera.position);
@@ -257,7 +257,7 @@ function nearStation(x, z, r) {
 }
 function buildVegetation() {
   const r = rng(4242 + SEED), dens = 1, thin = [.45, .7, 1, 1][SET.quality] || 1;
-  const lists = {}; const put = (n, x, z, s, rad, tilt) => { if (!COLR[n] && thin < 1 && hash2(Math.round(x * 7), Math.round(z * 7), 3) > thin) { r(); return; } if (COLR[n] && colHit(x, z, COLR[n] * s * .92)) { r(); return; } (lists[n] = lists[n] || []).push([x, getH(x, z) - .08, z, r() * 6.28, s, tilt || 0]); if (COLR[n]) { const y = getH(x, z); addCol(x, z, COLR[n] * s, COLH[n] ? y + COLH[n] * s : TREE_K[n] ? y + TREE_K[n].h * s : y + 60); const l = lists[n][lists[n].length - 1]; addTrunk(n, x, z, y - .08, s, l[3]); } };
+  const lists = {}; const put = (n, x, z, s, rad, tilt) => { if (!COLR[n] && thin < 1 && hash2(Math.round(x * 7), Math.round(z * 7), 3) > thin) { r(); return; } if (COLR[n] && colHit(x, z, COLR[n] * s * .92)) { r(); return; } (lists[n] = lists[n] || []).push([x, getH(x, z) - .08, z, r() * 6.28, s, tilt || 0]); if (COLR[n]) { const y = getH(x, z), cc = addCol(x, z, COLR[n] * s, COLH[n] ? y + COLH[n] * s : TREE_K[n] ? y + TREE_K[n].h * s : y + 60); const l = lists[n][lists[n].length - 1]; rockAdd(n, l, cc); addTrunk(n, x, z, y - .08, s, l[3]); } };
   // beach palms
   for (let i = 0; i < 46 * dens; i++) { const x = -78 + r() * 156, z = -14 + r() * 58; if (getH(x, z) < 1.6 || nearStation(x, z, 7) || Math.abs(x) < 7 && z < 40) continue; put(r() < .5 ? 'palm_a' : 'palm_b', x, z, .8 + r() * .5, .35); }
   for (let i = 0; i < 60 * dens; i++) { const x = -80 + r() * 160, z = -40 + r() * 80; if (getH(x, z) < .3 || nearStation(x, z, 4)) continue; put(['rock_a', 'rock_b', 'rock_c'][i % 3], x, z, .3 + r() * .7, r() < .3 ? .9 : 0); }
@@ -446,13 +446,13 @@ function clearWorld() {
   TRUNK.grid.clear(); TRUNK.all.length = 0; GFX.colGrid.clear(); GFX.chunks.length = 0; GFX.animals.length = 0; GFX.fires.length = 0; streamMats.length = 0;
 }
 function buildWorldScene() {
-  clearWorld(); procModels();
+  clearWorld(); rocksReset(); procModels();
   MOODS = [MOODS[0], MOODS[1], MOODS[2],
-    { z: BIO_Z[1] + 20, top: 0x2f5446, hor: 0x9cc8a2, fog: 0x6c9a7a, fd: .0095, sun: 0xd8f0c0, si: .8, dir: [.4, .8, -.3] },
+    { z: BIO_Z[1] + 20, top: 0x2f5446, hor: 0x9cc8a2, fog: 0x7fb08c, fd: .0095, sun: 0xe6f7cc, si: 1.05, dir: [.4, .8, -.3], hemi: 1.15 },
     { z: BIO_Z[2] + 25, top: 0x3b7fd0, hor: 0xffd29c, fog: 0xebbd8c, fd: .003, sun: 0xffd48a, si: 1.45, dir: [.55, .7, -.3] },
     { z: BIO_Z[3] + 25, top: 0x6f8fb8, hor: 0xe8eef6, fog: 0xdce6f0, fd: .0065, sun: 0xeef4ff, si: .95, dir: [.4, .6, -.5] },
     { z: BIO_Z[4] + 15, top: 0x353c48, hor: 0x8794a6, fog: 0x76818f, fd: .0078, sun: 0xcfd8e6, si: .7, dir: [.3, .6, -.6] },
-    { z: BIO_Z[5] + 25, top: 0x3a2632, hor: 0xd06a46, fog: 0x8c5a4c, fd: .005, sun: 0xff8a50, si: 1.0, dir: [.6, .45, -.5] },
+    { z: BIO_Z[5] + 25, top: 0x3a2632, hor: 0xd06a46, fog: 0x8c5a4c, fd: .005, sun: 0xff8a50, si: 1.1, dir: [.6, .45, -.5], hemi: .85 },
     { z: Z_MAX - 25, top: 0x2b3a86, hor: 0xff9a6a, fog: 0xe0a892, fd: .0022, sun: 0xff9a55, si: 1.2, dir: [.7, .26, -.6] }];
   MOODS[2].z = JUNGLE_END + 10;
   buildTerrain(); buildWater(); buildProps(); buildHazards(); buildDynamic(); buildSkeletons(); buildVegetation(); buildAnimals();

@@ -100,7 +100,7 @@ function buildDynamic() {
   const hg = new THREE.Group(); const hb = prop('heli_body', 0, 0, 0, 0, 1), hr = prop('heli_rotor', 0, 1.8, 0, 0, 1); hg.add(hb); hg.add(hr); hg.userData.rotor = hr; hg.visible = false; worldG.add(hg); OBJ.heli = hg;
 }
 function onWorld(W) {
-  WS = W; if (!OBJ.gate) return;
+  WS = W; if (!OBJ.gate) return; applyBooms(W);
   // items
   const seen = new Set();
   for (const it of W.items) {
@@ -142,7 +142,7 @@ function updateDynamic(dt) {
 function groundAt(x, z) {
   let h = getH(x, z);
   if (WS) for (let i = 0; i < L.bridges.length; i++) { const b = L.bridges[i]; if (WS.bridges[i].done && Math.abs(z - b.z) < b.w / 2 + 2.6 && Math.abs(x - b.x) < 1.5) h = Math.max(h, b.y + .1); }
-  return h;
+  return Math.max(h, rockGround(x, z, ME.y));
 }
 function onBridge(x, z) { if (WS) for (let i = 0; i < L.bridges.length; i++) { const b = L.bridges[i]; if (WS.bridges[i].done && Math.abs(z - b.z) < b.w / 2 + 2.6 && Math.abs(x - b.x) < 1.5) return true; } return false; }
 function constrain(pz, n) {
@@ -200,7 +200,7 @@ function biomeHazards(dt) {
   // storm ridge: gusts push you sideways unless a big rock shelters you
   if (gust && gust.on && !me.air && !me.ko) {
     const shelter = insideCol(me.x - gust.dir * 1.3, me.y + .8, me.z, .4);
-    if (!shelter) { const f = me.steep ? .4 : me.moving ? 2.6 : 1.8; me.x += gust.dir * f * dt; if (me.steep && me.boost <= 0) me.sta -= 4 * dt; }
+    if (!shelter) { const f = me.steep ? .4 : me.moving ? 2.6 : 1.8; { const q = { x: me.x + gust.dir * f * dt, z: me.z }; constrain(me.z, q); me.x = q.x; me.z = q.z; } if (me.steep && me.boost <= 0) me.sta -= 4 * dt; }
     $('wind').style.display = 'block'; $('wind').textContent = (gust.dir > 0 ? '⟵ ' : '') + '💨 ' + T(shelter ? 't_shelter' : 't_wind') + (gust.dir > 0 ? '' : ' ⟶');
   } else $('wind').style.display = 'none';
   if (fire && b !== 2) dCold = -9;
@@ -299,8 +299,9 @@ function updateMe(dt) {
   if (moving) { n.x += wx * sp * dt; n.z += wz * sp * dt; me.ry = Math.atan2(wx, wz); }
   if (carry) carryHold(n, dt, carry, wx, wz, moving); else if (holding) carryWait(n, dt, WS.logs.find(l => l.car.includes(me.id)));
   constrain(prevZ, n);
-  const ns = slopeAt(n.x, n.z);
-  me.x = n.x; me.z = n.z; me.y = Math.max(groundAt(me.x, me.z), swim ? wy - 1.15 + wavesAt(me.x, me.z, GFX.t) * .8 : -99);
+  me.x = n.x; me.z = n.z;
+  if (!swim && !holding && me.y - groundAt(me.x, me.z) > .6) { me.air = true; me.peak = me.y; me.vy = 0; me.vx = wx * sp * .8; me.vz = wz * sp * .8; me.anim = 'air'; return; }      // walked off a rock: fall, do not snap down
+  me.y = Math.max(groundAt(me.x, me.z), swim ? wy - 1.15 + wavesAt(me.x, me.z, GFX.t) * .8 : -99);
   if (swim && !sea) {                                           // a stream carries you along and throws you out on the bank you came from
     drain(3); me.sta = Math.max(0, me.sta); me.anim = 'swim'; me.x -= 2.6 * dt; washAway(dt); return;
   }

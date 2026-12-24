@@ -200,7 +200,7 @@ function useGear(t) {                            // true = handled
 
 // ---------------------------------------------------------------- flying things (same flight on every screen, only the host decides what was hit)
 const PROJ = [];
-const projStep = (p, dt) => { p.vy -= (p.w === 'bomb' ? 18 : 9) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.t = (p.t || 0) + dt; return p.y <= getH(p.x, p.z) || p.t > 6; };
+const projStep = (p, dt) => { p.vy -= (p.w === 'bomb' ? 18 : 9) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.t = (p.t || 0) + dt; return p.y <= getH(p.x, p.z) || p.t > 6 || (p.t > .05 && solidAt(p.x, p.y, p.z)); };
 function boom(x, y, z) {
   dust(x, y + .3, z, 26, 0xffb347, { s: .7, sp: 6, up: 3, life: .45, gr: 2.5, a: .95 }); dust(x, y + .3, z, 22, 0x4a4340, { s: .8, sp: 3.4, up: 2.6, life: 1.3, gr: 1.8, a: .7 }); dust(x, y + .3, z, 14, 0x7a5a3a, { s: .16, sp: 6, up: 7, g: 14, life: 1.1, gr: 0, a: 1 }); sfx('boom');
   const d = Math.hypot(ME.x - x, ME.y - y, ME.z - z); CAM.shake = Math.max(CAM.shake || 0, clamp(1 - d / 30, 0, 1)); if (d < 4.2 && !ME.ko && ME.held < 0 && inPit(ME.x, ME.y, ME.z) < 0) { ME.mode = ''; ME.zip = null; ME.slide = false; ME.air = true; ME.noFall = true; ME.peak = ME.y; ME.vy = 11 - d; ME.vx = (ME.x - x) * 1.6; ME.vz = (ME.z - z) * 1.6; ME.inj = Math.min(90, ME.inj + 5); }
@@ -212,7 +212,7 @@ function doPing() { const o = eyePos(), d = aimDir(), h = rayGround(o, d, 160); 
 function onGearEv(e) {
   if (e.k === 'beast') { onBeast(e); return true; }
   if (e.k === 'proj') { const m = new THREE.Mesh(baked(e.w === 'bomb' ? 'it_bomb' : 'stone'), vcMat); m.castShadow = true; m.position.set(e.x, e.y, e.z); worldG.add(m); PROJ.push(Object.assign({}, e, { m, t: 0 })); return true; }
-  if (e.k === 'boom') { boom(e.x, e.y, e.z); for (const p of PROJ) if (p.id === e.id) { p.t = 99; if (p.o === ME.id) preyBoom(e.x, e.y, e.z); } return true; }
+  if (e.k === 'boom') { boom(e.x, e.y, e.z); if (smashAt(e.x, e.y, e.z, true)) sfx('wood'); for (const p of PROJ) if (p.id === e.id) { p.t = 99; if (p.o === ME.id) preyBoom(e.x, e.y, e.z); } return true; }
   if (e.k === 'spark') { dust(e.x, e.y, e.z, 7, 0xfff1c8, { s: .13, sp: 2.4, life: .35 }); for (const p of PROJ) if (p.id === e.id) p.t = 99; if (e.hit) sfx('bonk'); return true; }
   if (e.k === 'hitfx') { const v = SKV[e.i]; if (v) { v.flash = .18; dust(v.x, v.y + 1.8, v.z, 9, 0xfff6dc, { s: .15, sp: 2.6, up: 1.6, life: .45 }); if (Math.hypot(v.x - ME.x, v.z - ME.z) < 6) CAM.shake = Math.max(CAM.shake || 0, .25); } return true; }
   if (e.k === 'ping') { const g = pingSprite(e.ic, e.n); g.position.set(e.x, e.y, e.z); scene.add(g); PINGS.push({ g, t: 7 }); while (PINGS.length > 8) scene.remove(PINGS.shift().g); sfx('pick'); return true; }
@@ -226,6 +226,7 @@ function doEmote(i) { ME.emote = { a: EMOTES[i], t: EMOTES[i] === 'dance' ? 5 : 
 // every frame: ropes, projectiles, markers, canopies, dust
 let stepT = 0, aimM = null, aimT = 0, aimH = null; const HOOKV = [];
 function updateGear(dt) {
+  updateRubble(dt);
   for (let i = PROJ.length - 1; i >= 0; i--) { const p = PROJ[i], x0 = p.x, y0 = p.y, z0 = p.z; let end = p.t > 90 || projStep(p, dt); if (p.o === ME.id && p.w !== 'bomb' && p.t < 90) { const b = preyOnPath(x0, y0, z0, p.x, p.y, p.z); if (b >= 0) { preyHit(b, p.q > .85 ? 2 : 1, x0, z0); end = true; } } p.m.position.set(p.x, p.y, p.z); p.m.rotation.x += dt * 11; if (p.w === 'bomb') dust(p.x, p.y + .2, p.z, 1, 0xffc26a, { s: .1, sp: .2, life: .3 }); if (end) { worldG.remove(p.m); PROJ.splice(i, 1); } }
   for (let i = PINGS.length - 1; i >= 0; i--) { const p = PINGS[i]; p.t -= dt; const d = p.g.position.distanceTo(camera.position), k = clamp(d / 11, 1, 7); p.g.scale.setScalar(k); p.g.userData.r.scale.setScalar(1 + Math.sin(GFX.t * 5) * .18); if (p.t <= 0 || (p.bag != null && WS && WS.chests['bag' + p.bag])) { scene.remove(p.g); PINGS.splice(i, 1); } }
   // ropes held between players and the grappling hook line
@@ -282,7 +283,7 @@ function gearHostTick(dt, P) {
     for (let s = 0, n = Math.ceil(dt / .016); s < n && !gone; s++) {
       let hit = -1; const ground = projStep(p, dt / n); (Host.SK || []).forEach((k, j) => { const w = Host.W.skel[j]; if (w && w.on && !w.dead && Math.hypot(k.x - p.x, k.z - p.z) < .95 && p.y > k.y - .2 && p.y < k.y + 3.1) hit = j; });
       if (!ground && hit < 0) continue; gone = true;
-      if (p.w === 'bomb') { hostEv('*', { k: 'boom', id: p.id, x: p.x, y: Math.max(p.y, getH(p.x, p.z)), z: p.z }); (Host.SK || []).forEach((k, j) => { const d = Math.hypot(k.x - p.x, k.z - p.z); if (d < 5.2 && Math.abs(k.y - p.y) < 5) skelDamage(j, d < 2.5 ? 6 : 4, p.x, p.z, 1.6); }); }
+      if (p.w === 'bomb') { const q = [p.x, Math.max(p.y, getH(p.x, p.z)), p.z].map(v => Math.round(v * 100) / 100); hostEv('*', { k: 'boom', id: p.id, x: q[0], y: q[1], z: q[2] }); (Host.W.booms = Host.W.booms || []).push(q); Host.dirty = true; (Host.SK || []).forEach((k, j) => { const d = Math.hypot(k.x - p.x, k.z - p.z); if (d < 5.2 && Math.abs(k.y - p.y) < 5) skelDamage(j, d < 2.5 ? 6 : 4, p.x, p.z, 1.6); }); }
       else { hostEv('*', { k: 'spark', id: p.id, x: p.x, y: p.y, z: p.z, hit: hit >= 0 ? 1 : 0 }); if (hit >= 0) skelDamage(hit, p.q > .85 ? 2 : 1, p.x - p.vx, p.z - p.vz, .3); }
     }
     if (gone) Host.proj.splice(i, 1);
