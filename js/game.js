@@ -7,6 +7,9 @@ const saveAll = () => { try { localStorage.setItem('survivors-set', JSON.stringi
 let WS = null, phase = 'load', lobby = { players: [], started: false }, myIdx = 0;
 const ME = { held: -1, punch: 0, poison: 0, cold: 0, heat: 0, bio: -1, noFall: false, lavaT: 0, id: '', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ry: 0, air: false, peak: 0, slide: false, slideTop: 0, sta: 100, inj: 0, hun: 0, ko: false, koT: 0, mode: '', treeH: 0, quick: [null, null, null], pack: [null, null, null, null, null, null], sel: 0, boost: 0, side: [-1, -1], washT: 0, anim: 'idle', moving: false, sawing: false, falls: 0, g: null, steep: false, sit: false };
 const OTH = new Map(), KEY = {}, CAM = { yaw: Math.PI, pitch: .28, dist: 5.4 };
+// Stamina comes back slowly, and only after a short breather (REST.wait s). Points per second:
+const REST = { wait: 1.5, idle: 1.6, perch: 1.8, piton: 1, tow: 1.2, fire: 3.4, slide: .4 };
+const rest = (v, dt) => { if (ME.restT > REST.wait) ME.sta = Math.min(maxSta(), ME.sta + v * dt); };
 const maxSta = () => clamp(100 - ME.inj - ME.hun - ME.cold - ME.heat - ME.poison, 0, 100);
 const has = t => ME.quick.includes(t) || ME.pack.includes(t);
 function takeItem(t) { let i = ME.quick.indexOf(t); if (i >= 0) { ME.quick[i] = null; return true; } i = ME.pack.indexOf(t); if (i >= 0) { ME.pack[i] = null; return true; } return false; }
@@ -227,6 +230,7 @@ function showBiome(b) {
 }
 function updateMe(dt) {
   const me = ME, mx = maxSta();
+  me.restT = me.sta < (me.staP || 0) - .001 ? 0 : (me.restT || 0) + dt; me.staP = me.sta;
   me.hun = Math.min(60, me.hun + dt / 11); if (me.boost > 0) me.boost -= dt;
   if (gearMove(dt)) { if (!me.ko) biomeHazards(dt); return; }
   if (me.held >= 0) { const v = SKV[me.held]; if (v) { const h = skelHand(v); me.x = h.x; me.y = h.y - 1.2; me.z = h.z; me.ry = v.ry + Math.PI; } me.anim = 'air'; me.air = false; me.moving = true; return; }
@@ -254,7 +258,7 @@ function updateMe(dt) {
   if (me.mode === 'plat') {
     const t = L.lookout; me.x += wx * 3 * dt; me.z += wz * 3 * dt; const d = dist2(me.x, me.z, t.x, t.z);
     if (d > 2.25) { me.x = t.x + (me.x - t.x) / d * 2.25; me.z = t.z + (me.z - t.z) / d * 2.25; } if (d < .95) { me.x = t.x + (me.x - t.x) / (d || 1) * .95; me.z = t.z + (me.z - t.z) / (d || 1) * .95; }
-    me.y = t.y + 13.85; if (moving) me.ry = Math.atan2(wx, wz); me.anim = moving ? 'walk' : 'idle'; me.sta = Math.min(mx, me.sta + (moving ? 0 : 6.5) * dt); return;
+    me.y = t.y + 13.85; if (moving) me.ry = Math.atan2(wx, wz); me.anim = moving ? 'walk' : 'idle'; if (!moving) rest(REST.perch, dt); return;
   }
   const prevZ = me.z, n = { x: me.x, z: me.z };
   if (me.air) {
@@ -268,7 +272,7 @@ function updateMe(dt) {
   if (me.slide && (!steep || (me.sta > 12 && pitonNear(me.x, me.y, me.z)))) { me.slide = false; hurt((me.slideTop - me.y) * .55); }
   if (steep && (me.sta <= 0 || me.slide)) {                     // out of stamina: slide down
     if (!me.slide) { me.slide = true; me.slideTop = me.y; toast(T('t_slip'), 'bad'); }
-    const v = 9; n.x -= sl.gx * v * dt; n.z -= sl.gz * v * dt; constrain(prevZ, n); me.x = n.x; me.z = n.z; me.y = groundAt(me.x, me.z); me.anim = 'slide'; me.ry = Math.atan2(sl.gx, sl.gz); me.sta = Math.min(mx, me.sta + 1.5 * dt);
+    const v = 9; n.x -= sl.gx * v * dt; n.z -= sl.gz * v * dt; constrain(prevZ, n); me.x = n.x; me.z = n.z; me.y = groundAt(me.x, me.z); me.anim = 'slide'; me.ry = Math.atan2(sl.gx, sl.gz); me.sta = Math.min(mx, me.sta + REST.slide * dt);
     return;
   }
   if (steep) {                                                  // climbing: controls follow the wall, not the camera
@@ -282,7 +286,7 @@ function updateMe(dt) {
       const an = me.g && me.g.userData.an, beat = an ? 1 - .34 * Math.cos((an.P || 0) * Math.PI * 4) : 1, up = iz > 0 ? 1.75 * beat : 2;                                                       // m/s along the rock, faster going down
       const cd = climbDir(me.x, me.z, sl); n.x += (cd.x * iz * cd.k * up + rx * ix * 1.55) * k * dt; n.z += (cd.z * iz * cd.k * up + rz * ix * 1.55) * k * dt;
       drain(climbCost() * (iz > 0 ? 5.2 : iz < 0 ? 1.6 : 3.2) * (rope ? .32 : 1) * (pit ? 9 : 1) * (me.bio === B_SNOW || me.bio === B_STORM ? 1.2 : 1));
-    } else if (pin || rope) me.sta = Math.min(mx, me.sta + 4.5 * dt); else drain(1.0);
+    } else if (pin || rope) rest(REST.piton, dt); else drain(1.0);
     constrain(prevZ, n); me.x = n.x; me.z = n.z; me.y = groundAt(me.x, me.z); me.anim = 'climb'; me.ry = Math.atan2(sl.gx, sl.gz);
     if (KEY.Space && !KEY._jl) {
       KEY._jl = true;
@@ -314,14 +318,14 @@ function updateMe(dt) {
     return;
   }
   if (me.drownT) { me.drownT = 0; $('vign').classList.remove('water'); }
-  if (sprint) drain(8.5); else if (carry) drain(moving ? 3.2 : .6); else if (!moving) me.sta += 6.5 * dt;
+  if (sprint) drain(8.5); else if (carry) drain(moving ? 3.2 : .6); else if (!moving) rest(REST.idle, dt);
   if (moving && !sprint && !carry) { const s2 = slopeAt(me.x, me.z), upw = wx * s2.gx + wz * s2.gz; if (s2.ang > .3 && upw > .3) drain((s2.ang - .3) * 9 * upw); }   // hiking uphill (scree ramps) costs stamina
   me.sta = clamp(me.sta, 0, mx);
   me.anim = carry ? 'carry' : holding ? 'lift' : moving ? (sprint ? 'run' : 'walk') : 'idle';
   if (KEY.Space && !KEY._jl && me.sta > 5 && !holding) { KEY._jl = true; me.air = true; me.peak = me.y; me.vy = 7.2; me.vx = wx * sp; me.vz = wz * sp; me.sta -= 5; }
   washSide();
   // campfire rest
-  if (!moving) for (const c of L.camps) if (dist2(me.x, me.z, c.x, c.z) < 4.5 && Math.abs(me.y - c.y) < 3) { me.inj = Math.max(0, me.inj - dt * 2.2); me.sta = Math.min(maxSta(), me.sta + 6 * dt); me.sit = true; me.anim = 'sit'; }
+  if (!moving) for (const c of L.camps) if (dist2(me.x, me.z, c.x, c.z) < 4.5 && Math.abs(me.y - c.y) < 3) { me.inj = Math.max(0, me.inj - dt * 2.2); rest(REST.fire, dt); me.sit = true; me.anim = 'sit'; }
 }
 // streams wash you back unless there is a bridge
 function washSide() { for (let i = 0; i < STREAMS.length; i++) { const dz = ME.z - STREAMS[i].z; if (Math.abs(dz) > STREAMS[i].w / 2 + 1.5) ME.side[i] = dz < 0 ? -1 : 1; } ME.washT = Math.max(0, ME.washT - .01); }

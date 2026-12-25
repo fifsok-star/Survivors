@@ -61,7 +61,7 @@ function gearMove(dt) {
     const dx = pu.x - me.x, dz = pu.z - me.z, d = Math.hypot(dx, dz), d3 = Math.hypot(d, pu.y - me.y);
     if (towHauled() && (d > 1.35 || (pu.y - me.y > 1.2 && d > .05))) {
       if (me.mode) me.mode = ''; const sl = slopeAt(me.x, me.z), ux = dx / d, uz = dz / d, along = Math.max(0, sl.gx * ux + sl.gz * uz) * Math.tan(Math.min(sl.ang, 1.45)), help = me.steep && !invOpen && KEY.KeyW ? 1.6 : 1, sp = 2.7 * help / Math.sqrt(1 + along * along), n = { x: me.x + ux * sp * dt, z: me.z + uz * sp * dt }, pz = me.z;
-      constrain(pz, n); me.x = n.x; me.z = n.z; const g = groundAt(me.x, me.z); me.y = me.y > g + .4 ? Math.max(g, me.y - 5 * dt) : g; me.air = me.slide = false; me.vy = 0; me.moving = true; me.ry = Math.atan2(ux, uz); me.steep = sl.ang > .6; if (!me.ko) { me.anim = sl.ang > .6 ? 'climb' : 'walk'; me.sta = Math.min(maxSta(), me.sta + 4 * dt); } return true;
+      constrain(pz, n); me.x = n.x; me.z = n.z; const g = groundAt(me.x, me.z); me.y = me.y > g + .4 ? Math.max(g, me.y - 5 * dt) : g; me.air = me.slide = false; me.vy = 0; me.moving = true; me.ry = Math.atan2(ux, uz); me.steep = sl.ang > .6; if (!me.ko) { me.anim = sl.ang > .6 ? 'climb' : 'walk'; rest(REST.tow, dt); } return true;
     }
     if (me.air && !me.ko && me.peak - me.y > 2 && d3 > 3) { if (!me.caught) { me.caught = true; toast(T('t_caught', [pu.n]), 'ev'); sfx('rope'); } me.noFall = true; me.vy = Math.max(me.vy, -4.5); me.vx *= .96; me.vz *= .96; } else if (!me.air) me.caught = false;
   }
@@ -136,7 +136,7 @@ function trunkMove(dt) {
   let iz = 0, ix = 0; if (!invOpen && !ui.paused) { iz = (KEY.KeyW || KEY.ArrowUp ? 1 : 0) - (KEY.KeyS || KEY.ArrowDown ? 1 : 0); ix = (KEY.KeyD || KEY.ArrowRight ? 1 : 0) - (KEY.KeyA || KEY.ArrowLeft ? 1 : 0); }
   const jump = KEY.Space && !KEY._jl; me.steep = false;
   if (me.mode === 'perch') {
-    trunkAt(t, t.h, _tk); me.x = _tk.x; me.z = _tk.z; me.y = t.y + perchTop(t); for (const q of OTH.values()) if (q.a === 'sit' && Math.abs(q.y - me.y) < 1 && Math.hypot(q.x - me.x, q.z - me.z) < .6 && String(q.n) + q.c > String(ME.id)) { me.x += .75; break; } me.ry = CAM.yaw; me.anim = 'sit'; me.sit = true; me.moving = false; me.hun = Math.min(60, me.hun); me.sta = Math.min(mx, me.sta + 8 * dt); trunkHopMove(dt);
+    trunkAt(t, t.h, _tk); me.x = _tk.x; me.z = _tk.z; me.y = t.y + perchTop(t); for (const q of OTH.values()) if (q.a === 'sit' && Math.abs(q.y - me.y) < 1 && Math.hypot(q.x - me.x, q.z - me.z) < .6 && String(q.n) + q.c > String(ME.id)) { me.x += .75; break; } me.ry = CAM.yaw; me.anim = 'sit'; me.sit = true; me.moving = false; me.hun = Math.min(60, me.hun); rest(REST.perch, dt); trunkHopMove(dt);
     if (iz < 0 && !me.hop) { me.mode = 'trunk'; me.treeH = t.h - .15; me.treeV = 0; me.trunkA = CAM.yaw + Math.PI; trunkHop(.45); }
   } else {
     if (me.hop) iz = ix = 0;
